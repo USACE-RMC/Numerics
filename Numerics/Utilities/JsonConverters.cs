@@ -360,17 +360,17 @@ namespace Numerics.Utilities
 
                 if (reader.TokenType == JsonTokenType.PropertyName)
                 {
-                    string? propertyName = reader.GetString();
+                    bool isType = reader.ValueTextEquals("Type");
+                    bool isParameters = reader.ValueTextEquals("Parameters");
                     reader.Read();
 
-                    switch (propertyName)
+                    if (isType)
                     {
-                        case "Type":
-                            distributionType = JsonSerializer.Deserialize<UnivariateDistributionType>(ref reader, options);
-                            break;
-                        case "Parameters":
-                            parameters = JsonSerializer.Deserialize<double[]>(ref reader, options);
-                            break;
+                        distributionType = JsonSerializer.Deserialize<UnivariateDistributionType>(ref reader, options);
+                    }
+                    else if (isParameters)
+                    {
+                        parameters = JsonSerializer.Deserialize<double[]>(ref reader, options);
                     }
                 }
             }

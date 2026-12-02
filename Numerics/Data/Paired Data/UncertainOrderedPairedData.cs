@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Numerics.Distributions;
+using Numerics.Utilities;
 
 namespace Numerics.Data
 {
@@ -16,8 +18,10 @@ namespace Numerics.Data
     /// <remarks>
     ///     <b> Authors:</b>
     ///     Woodrow Fields, USACE Risk Management Center, woodrow.l.fields@usace.army.mil
+    /// <para>JSON serialization preserves ordinates and validation settings; validity is recomputed when reading.</para>
     /// </remarks> 
     [Serializable]
+    [JsonConverter(typeof(UncertainOrderedPairedDataConverter))]
     public class UncertainOrderedPairedData : IList<UncertainOrdinate>, INotifyCollectionChanged
     {
         #region Members
@@ -710,6 +714,16 @@ namespace Numerics.Data
                 _isValid = false;
             if (SuppressCollectionChanged == false)
                 CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, _uncertainOrdinates.Count - 1));
+        }
+
+        /// <summary>
+        /// Appends an ordinate during deserialization without validation or collection notifications.
+        /// </summary>
+        /// <param name="item">The reconstructed ordinate to append.</param>
+        /// <remarks>Call <see cref="Validate"/> after loading all ordinates and clearing <see cref="SuppressCollectionChanged"/>.</remarks>
+        internal void AddWithoutValidating(UncertainOrdinate item)
+        {
+            _uncertainOrdinates.Add(item);
         }
 
         /// <summary>

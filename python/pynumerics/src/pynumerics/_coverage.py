@@ -3820,6 +3820,8 @@ COVERAGE: dict[str, Entry] = {
     'Numerics.Utilities.SafeProgressReporter+TaskStartedEventHandler':
         Excluded('Utilities progress and messaging for UI hosts'),
     'Numerics.Utilities.String2DArrayConverter': Excluded('Utilities serialization converter'),
+    'Numerics.Utilities.UncertainOrderedPairedDataConverter':
+        Excluded('Utilities serialization converter; paired data XML round trip is to_xml'),
     'Numerics.Utilities.UnivariateDistributionConverter':
         Excluded('Utilities serialization converter; XML round trip is to_xml'),
 }
