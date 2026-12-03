@@ -16,6 +16,110 @@ namespace Serialization
     public class Test_UncertainOrderedPairedDataJson
     {
         /// <summary>
+        /// The collection keeps its JSON property names and default values.
+        /// </summary>
+        [TestMethod]
+        public void Write_PreservesJsonShape()
+        {
+            var original = new UncertainOrderedPairedData(false, SortOrder.Ascending, true, SortOrder.Descending, UnivariateDistributionType.Normal);
+            string expected = "{\"StrictX\":false,\"StrictY\":true,\"OrderX\":" + (int)SortOrder.Ascending
+                + ",\"OrderY\":" + (int)SortOrder.Descending
+                + ",\"Distribution\":" + (int)UnivariateDistributionType.Normal
+                + ",\"AllowDifferentDistributionTypes\":false,\"ValidationTailProbability\":\"NaN\",\"Ordinates\":[]}";
+
+            Assert.IsTrue(JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(JsonSerializer.Serialize(original))));
+        }
+
+        /// <summary>
+        /// Ordinate attributes preserve fields and recompute validity without collection conversion.
+        /// </summary>
+        /// <param name="x">The X value.</param>
+        /// <param name="expectedValidity">The reconstructed validity.</param>
+        [TestMethod]
+        [DataRow(0d, true)]
+        [DataRow(double.NaN, false)]
+        [DataRow(double.PositiveInfinity, false)]
+        [DataRow(double.NegativeInfinity, false)]
+        public void Ordinate_RoundTrip_RecomputesValidity(double x, bool expectedValidity)
+        {
+            var original = new UncertainOrdinate(x, new Normal(10, 2)) { IsValid = !expectedValidity };
+            string json = JsonSerializer.Serialize(original);
+            var restored = JsonSerializer.Deserialize<UncertainOrdinate>(json);
+
+            Assert.AreEqual(x, restored.X);
+            Assert.AreEqual(expectedValidity, restored.IsValid);
+            Assert.AreEqual(UnivariateDistributionType.Normal, restored.Y.Type);
+            CollectionAssert.AreEqual(original.Y.GetParameters, restored.Y.GetParameters);
+            using var document = JsonDocument.Parse(json);
+            CollectionAssert.AreEquivalent(new[] { "X", "Y" }, document.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
+        }
+
+        /// <summary>
+        /// Required ordinate fields and non-null distributions are enforced directly by JSON deserialization.
+        /// </summary>
+        /// <param name="json">Incomplete or invalid ordinate JSON.</param>
+        [TestMethod]
+        [DataRow("{}")]
+        [DataRow("{\"X\":0}")]
+        [DataRow("{\"Y\":null}")]
+        [DataRow("{\"X\":0,\"Y\":null}")]
+        [DataRow("{\"X\":0,\"Y\":{}}")]
+        public void Ordinate_Read_RejectsMissingFieldsAndNullDistribution(string json)
+        {
+            Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<UncertainOrdinate>(json));
+        }
+
+        /// <summary>
+        /// Reading accepts settings after ordinates, case-insensitive names, and unknown nested data.
+        /// </summary>
+        [TestMethod]
+        public void Read_AcceptsReorderedProperties()
+        {
+            var original = new UncertainOrderedPairedData(true, SortOrder.Descending, false, SortOrder.Ascending, UnivariateDistributionType.Normal)
+            {
+                ValidationTailProbability = 1E-12
+            };
+            original.Add(new UncertainOrdinate(0, new Normal(0, 1)));
+            var source = JsonNode.Parse(JsonSerializer.Serialize(original)).AsObject();
+            var reordered = new JsonObject { ["Extra"] = JsonNode.Parse("{\"items\":[{}]}") };
+            foreach (var property in source.Reverse())
+                reordered[property.Key.ToUpperInvariant()] = property.Value.DeepClone();
+            reordered["ORDINATES"][0]["IsValid"] = false;
+
+            var restored = JsonSerializer.Deserialize<UncertainOrderedPairedData>(reordered.ToJsonString(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            Assert.AreEqual(1, restored.Count);
+            Assert.IsTrue(restored.StrictX);
+            Assert.AreEqual(SortOrder.Descending, restored.OrderX);
+            Assert.AreEqual(1E-12, restored.ValidationTailProbability);
+            Assert.IsTrue(restored[0].IsValid);
+            Assert.IsTrue(restored.IsValid);
+        }
+
+        /// <summary>
+        /// Every collection setting and the ordinate array must be present.
+        /// </summary>
+        /// <param name="property">The property to omit.</param>
+        [TestMethod]
+        [DataRow("StrictX")]
+        [DataRow("StrictY")]
+        [DataRow("OrderX")]
+        [DataRow("OrderY")]
+        [DataRow("Distribution")]
+        [DataRow("AllowDifferentDistributionTypes")]
+        [DataRow("ValidationTailProbability")]
+        [DataRow("Ordinates")]
+        public void Read_RejectsMissingProperty(string property)
+        {
+            var original = new UncertainOrderedPairedData(false, SortOrder.None, false, SortOrder.None, UnivariateDistributionType.Normal);
+            var json = JsonNode.Parse(JsonSerializer.Serialize(original)).AsObject();
+            json.Remove(property);
+
+            Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<UncertainOrderedPairedData>(json.ToJsonString()));
+        }
+
+        /// <summary>
         /// Default serializer options preserve ordering, strictness, and distribution parameters.
         /// </summary>
         /// <param name="orderX">The X sort order.</param>
@@ -94,23 +198,18 @@ namespace Serialization
         }
 
         /// <summary>
-        /// Construction appends defer collection validation and notifications until loading completes.
+        /// The collection has an object JSON contract and exposes its ordinates for enumeration.
         /// </summary>
         [TestMethod]
-        public void DeserializationAppend_DefersValidationAndNotifications()
+        public void Collection_UsesObjectContract()
         {
             var data = new UncertainOrderedPairedData(true, SortOrder.Ascending, true, SortOrder.Ascending, UnivariateDistributionType.Normal);
-            int notifications = 0;
-            data.CollectionChanged += (_, _) => notifications++;
+            data.Add(new UncertainOrdinate(0, new Normal(10, 1)));
 
-            data.AddWithoutValidating(new UncertainOrdinate(0, new Normal(10, 1)));
-            data.AddWithoutValidating(new UncertainOrdinate(1, new Normal(0, 1)));
-
-            Assert.AreEqual(2, data.Count);
-            Assert.IsTrue(data.IsValid);
-            Assert.AreEqual(0, notifications);
-            data.Validate();
-            Assert.IsFalse(data.IsValid);
+            Assert.IsFalse(typeof(System.Collections.IEnumerable).IsAssignableFrom(typeof(UncertainOrderedPairedData)));
+            Assert.IsFalse(Attribute.IsDefined(typeof(UncertainOrderedPairedData), typeof(JsonConverterAttribute)));
+            Assert.HasCount(data.Count, data.Ordinates);
+            Assert.AreEqual(data[0], data.Ordinates[0]);
         }
 
         /// <summary>
@@ -221,10 +320,10 @@ namespace Serialization
         }
 
         /// <summary>
-        /// Missing settings, null ordinate arrays, and invalid tail probabilities are rejected.
+        /// Missing settings and null ordinate arrays are rejected.
         /// </summary>
         [TestMethod]
-        public void Read_RejectsIncompleteOrInvalidSettings()
+        public void Read_RejectsIncompleteSettings()
         {
             var original = new UncertainOrderedPairedData(true, SortOrder.Ascending, true, SortOrder.Ascending, UnivariateDistributionType.Normal);
             string json = JsonSerializer.Serialize(original);
@@ -236,10 +335,41 @@ namespace Serialization
             nullOrdinates["Ordinates"] = null;
             Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<UncertainOrderedPairedData>(nullOrdinates.ToJsonString()));
 
-            var invalidTail = JsonNode.Parse(json).AsObject();
-            invalidTail["ValidationTailProbability"] = 0.5;
-            var exception = Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<UncertainOrderedPairedData>(invalidTail.ToJsonString()));
-            Assert.IsInstanceOfType<ArgumentOutOfRangeException>(exception.InnerException);
+        }
+
+        /// <summary>
+        /// Invalid tail settings deserialize as invalid data and can be corrected afterward.
+        /// </summary>
+        /// <param name="tailProbability">The invalid tail probability.</param>
+        /// <param name="count">The number of ordinates.</param>
+        [TestMethod]
+        [DataRow(0.6, 0)]
+        [DataRow(0.6, 1)]
+        [DataRow(0.6, 2)]
+        [DataRow(0.5, 2)]
+        [DataRow(0.0, 2)]
+        [DataRow(-0.1, 2)]
+        [DataRow(1.0, 2)]
+        public void Read_PreservesInvalidTailProbability(double tailProbability, int count)
+        {
+            var original = new UncertainOrderedPairedData(true, SortOrder.Ascending, true, SortOrder.Ascending, UnivariateDistributionType.Normal);
+            for (int i = 0; i < count; i++)
+                original.Add(new UncertainOrdinate(i, new Normal(i * 10, 1)));
+            var json = JsonNode.Parse(JsonSerializer.Serialize(original)).AsObject();
+            json["ValidationTailProbability"] = tailProbability;
+
+            var restored = JsonSerializer.Deserialize<UncertainOrderedPairedData>(json.ToJsonString());
+
+            Assert.AreEqual(count, restored.Count);
+            Assert.AreEqual(tailProbability, restored.ValidationTailProbability);
+            Assert.IsFalse(restored.IsValid);
+            var roundTrip = JsonSerializer.Deserialize<UncertainOrderedPairedData>(JsonSerializer.Serialize(restored));
+            Assert.AreEqual(tailProbability, roundTrip.ValidationTailProbability);
+            Assert.IsFalse(roundTrip.IsValid);
+            if (count > 1)
+                Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => restored.Validate());
+            restored.ValidationTailProbability = double.NaN;
+            Assert.IsTrue(restored.IsValid);
         }
     }
 }

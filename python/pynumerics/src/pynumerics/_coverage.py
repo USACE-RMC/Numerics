@@ -765,6 +765,7 @@ COVERAGE: dict[str, Entry] = {
             'Item': '__getitem__',
             'OrderX': 'order_x',
             'OrderY': 'order_y',
+            'Ordinates': Excluded('JSON persistence view; iterate the paired-data wrapper instead'),
             'RaiseCollectionChangedReset': Excluded('collection-change notification for UI binding'),
             'Remove': 'remove',
             'RemoveAt': 'remove_at',
@@ -3820,8 +3821,6 @@ COVERAGE: dict[str, Entry] = {
     'Numerics.Utilities.SafeProgressReporter+TaskStartedEventHandler':
         Excluded('Utilities progress and messaging for UI hosts'),
     'Numerics.Utilities.String2DArrayConverter': Excluded('Utilities serialization converter'),
-    'Numerics.Utilities.UncertainOrderedPairedDataConverter':
-        Excluded('Utilities serialization converter; paired data XML round trip is to_xml'),
     'Numerics.Utilities.UnivariateDistributionConverter':
         Excluded('Utilities serialization converter; XML round trip is to_xml'),
 }
