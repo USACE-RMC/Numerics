@@ -3,7 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Numerics.Distributions;
@@ -34,6 +37,7 @@ namespace Numerics.Data
         private bool _isValid = true;
         private bool _allowDifferentDistributionTypes = false;
         private double _validationTailProbability = double.NaN;
+        private static readonly UnivariateDistributionConverter _jsonDistributionConverter = new UnivariateDistributionConverter();
 
         /// <summary>
         /// Gets or sets whether to allow different distribution types in the list. 
@@ -843,6 +847,234 @@ namespace Numerics.Data
         IEnumerator IEnumerable.GetEnumerator()
         {
             return _uncertainOrdinates.GetEnumerator();
+        }
+
+        /// <summary>
+        /// Writes the ordinates and validation settings as JSON without DTOs or serialization attributes.
+        /// </summary>
+        /// <returns>The JSON object representing this collection.</returns>
+        /// <remarks>
+        /// Uses the same format as <see cref="UncertainOrderedPairedDataConverter"/> with default serializer options:
+        /// property names are case-sensitive, enums are numeric, and non-finite X values and the default NaN tail
+        /// probability are strings. Distributions use <see cref="UnivariateDistributionConverter"/> explicitly.
+        /// Computed validity and collection notification state are omitted.
+        /// </remarks>
+        public string ToJson()
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                writer.WriteStartObject();
+                writer.WriteBoolean(nameof(StrictX), StrictX);
+                writer.WriteBoolean(nameof(StrictY), StrictY);
+                writer.WriteNumber(nameof(OrderX), (int)OrderX);
+                writer.WriteNumber(nameof(OrderY), (int)OrderY);
+                writer.WriteNumber(nameof(Distribution), (int)Distribution);
+                writer.WriteBoolean(nameof(AllowDifferentDistributionTypes), AllowDifferentDistributionTypes);
+                writer.WritePropertyName(nameof(ValidationTailProbability));
+                WriteJsonDouble(writer, ValidationTailProbability);
+                writer.WriteStartArray("Ordinates");
+                for (int i = 0; i < Count; i++)
+                {
+                    var ordinate = _uncertainOrdinates[i];
+                    writer.WriteStartObject();
+                    writer.WritePropertyName(nameof(UncertainOrdinate.X));
+                    WriteJsonDouble(writer, ordinate.X);
+                    writer.WritePropertyName(nameof(UncertainOrdinate.Y));
+                    if (ordinate.Y is null)
+                        writer.WriteNullValue();
+                    else
+                        _jsonDistributionConverter.Write(writer, ordinate.Y, JsonSerializerOptions.Default);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+            return Encoding.UTF8.GetString(stream.GetBuffer(), 0, checked((int)stream.Length));
+        }
+
+        /// <summary>
+        /// Reads JSON directly into a collection and recomputes validity after loading.
+        /// </summary>
+        /// <param name="json">The JSON object to read, or the JSON literal null.</param>
+        /// <returns>The reconstructed collection, or null for the JSON literal null.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="json"/> is null.</exception>
+        /// <exception cref="JsonException">The JSON is malformed, required properties are missing, a Y distribution is null, or the tail probability is invalid.</exception>
+        /// <remarks>
+        /// Reads the default format written by <see cref="ToJson"/> or <see cref="UncertainOrderedPairedDataConverter"/>.
+        /// Properties may appear in any order. Unknown properties are skipped; repeated properties use the last value.
+        /// Ordinates are appended directly to the collection without an intermediate DTO collection or per-add validation.
+        /// Distribution reconstruction uses <see cref="UnivariateDistributionConverter"/> explicitly.
+        /// </remarks>
+        public static UncertainOrderedPairedData? FromJson(string json)
+        {
+            if (json is null) throw new ArgumentNullException(nameof(json));
+            var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+            if (!reader.Read()) throw new JsonException("Expected a collection object.");
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                if (reader.Read()) throw new JsonException("Unexpected content after the collection.");
+                return null;
+            }
+            if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("Expected a collection object.");
+
+            var result = new UncertainOrderedPairedData(false, SortOrder.None, false, SortOrder.None, UnivariateDistributionType.Deterministic);
+            int propertiesRead = 0;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Expected a collection property.");
+                // Each required property has one bit so missing properties cannot silently use defaults.
+                int property = reader.ValueTextEquals(nameof(StrictX)) ? 1
+                    : reader.ValueTextEquals(nameof(StrictY)) ? 2
+                    : reader.ValueTextEquals(nameof(OrderX)) ? 4
+                    : reader.ValueTextEquals(nameof(OrderY)) ? 8
+                    : reader.ValueTextEquals(nameof(Distribution)) ? 16
+                    : reader.ValueTextEquals(nameof(AllowDifferentDistributionTypes)) ? 32
+                    : reader.ValueTextEquals(nameof(ValidationTailProbability)) ? 64
+                    : reader.ValueTextEquals("Ordinates") ? 128 : 0;
+                if (!reader.Read()) throw new JsonException("Expected a collection property value.");
+                switch (property)
+                {
+                    case 1: result._strictX = ReadJsonBoolean(ref reader); break;
+                    case 2: result._strictY = ReadJsonBoolean(ref reader); break;
+                    case 4: result._orderX = (SortOrder)ReadJsonInt32(ref reader); break;
+                    case 8: result._orderY = (SortOrder)ReadJsonInt32(ref reader); break;
+                    case 16: result.Distribution = (UnivariateDistributionType)ReadJsonInt32(ref reader); break;
+                    case 32: result._allowDifferentDistributionTypes = ReadJsonBoolean(ref reader); break;
+                    case 64: result._validationTailProbability = ReadJsonDouble(ref reader); break;
+                    case 128: ReadJsonOrdinates(ref reader, result._uncertainOrdinates); break;
+                    default: reader.Skip(); break;
+                }
+                propertiesRead |= property;
+            }
+            if (reader.TokenType != JsonTokenType.EndObject || propertiesRead != 255)
+                throw new JsonException("All collection settings and Ordinates are required.");
+            if (reader.Read()) throw new JsonException("Unexpected content after the collection.");
+            try
+            {
+                UncertainOrdinate.ValidateTailProbability(result._validationTailProbability);
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                throw new JsonException("Invalid validation tail probability.", exception);
+            }
+            result.Validate();
+            return result;
+        }
+
+        /// <summary>
+        /// Reads an ordinate array directly into collection storage.
+        /// </summary>
+        /// <param name="reader">The reader positioned at the array.</param>
+        /// <param name="ordinates">The destination list, whose contents are replaced.</param>
+        /// <exception cref="JsonException">The array or an ordinate is invalid.</exception>
+        private static void ReadJsonOrdinates(ref Utf8JsonReader reader, List<UncertainOrdinate> ordinates)
+        {
+            if (reader.TokenType != JsonTokenType.StartArray) throw new JsonException("Ordinates must be an array.");
+            ordinates.Clear();
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndArray) return;
+                ordinates.Add(ReadJsonOrdinate(ref reader));
+            }
+            throw new JsonException("Incomplete ordinate array.");
+        }
+
+        /// <summary>
+        /// Reads an ordinate and computes its validity through the existing constructor.
+        /// </summary>
+        /// <param name="reader">The reader positioned at the ordinate object.</param>
+        /// <returns>The reconstructed ordinate.</returns>
+        /// <exception cref="JsonException">The object is invalid, X or Y is missing, or Y cannot be reconstructed.</exception>
+        private static UncertainOrdinate ReadJsonOrdinate(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("Expected an ordinate object.");
+            double x = 0;
+            UnivariateDistributionBase? y = null;
+            bool hasX = false;
+            bool hasY = false;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Expected an ordinate property.");
+                bool isX = reader.ValueTextEquals(nameof(UncertainOrdinate.X));
+                bool isY = reader.ValueTextEquals(nameof(UncertainOrdinate.Y));
+                if (!reader.Read()) throw new JsonException("Expected an ordinate property value.");
+                if (isX)
+                {
+                    x = ReadJsonDouble(ref reader);
+                    hasX = true;
+                }
+                else if (isY)
+                {
+                    y = _jsonDistributionConverter.Read(ref reader, typeof(UnivariateDistributionBase), JsonSerializerOptions.Default);
+                    hasY = true;
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+            if (reader.TokenType != JsonTokenType.EndObject || !hasX || !hasY)
+                throw new JsonException("Each ordinate requires X and Y.");
+            if (y is null) throw new JsonException("Ordinate Y distribution cannot be null.");
+            return new UncertainOrdinate(x, y);
+        }
+
+        /// <summary>
+        /// Reads a JSON boolean without accepting strings or numbers.
+        /// </summary>
+        /// <param name="reader">The reader positioned at the value.</param>
+        /// <returns>The boolean value.</returns>
+        /// <exception cref="JsonException">The token is not a boolean.</exception>
+        private static bool ReadJsonBoolean(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.True && reader.TokenType != JsonTokenType.False)
+                throw new JsonException("Expected a boolean.");
+            return reader.GetBoolean();
+        }
+
+        /// <summary>
+        /// Reads a numeric enum value without accepting strings or fractional numbers.
+        /// </summary>
+        /// <param name="reader">The reader positioned at the value.</param>
+        /// <returns>The integer value.</returns>
+        /// <exception cref="JsonException">The token is not a 32-bit integer.</exception>
+        private static int ReadJsonInt32(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.Number || !reader.TryGetInt32(out int value))
+                throw new JsonException("Expected a 32-bit integer.");
+            return value;
+        }
+
+        /// <summary>
+        /// Reads a number or a named non-finite floating-point string.
+        /// </summary>
+        /// <param name="reader">The reader positioned at the value.</param>
+        /// <returns>The double value.</returns>
+        /// <exception cref="JsonException">The token is not a supported floating-point value.</exception>
+        private static double ReadJsonDouble(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out double value)) return value;
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                if (reader.ValueTextEquals("NaN")) return double.NaN;
+                if (reader.ValueTextEquals("Infinity")) return double.PositiveInfinity;
+                if (reader.ValueTextEquals("-Infinity")) return double.NegativeInfinity;
+            }
+            throw new JsonException("Expected a number or named floating-point value.");
+        }
+
+        /// <summary>
+        /// Writes finite values as numbers and non-finite values as named strings.
+        /// </summary>
+        /// <param name="writer">The JSON writer.</param>
+        /// <param name="value">The value to write.</param>
+        private static void WriteJsonDouble(Utf8JsonWriter writer, double value)
+        {
+            if (double.IsNaN(value)) writer.WriteStringValue("NaN");
+            else if (double.IsPositiveInfinity(value)) writer.WriteStringValue("Infinity");
+            else if (double.IsNegativeInfinity(value)) writer.WriteStringValue("-Infinity");
+            else writer.WriteNumberValue(value);
         }
 
         /// <summary>
