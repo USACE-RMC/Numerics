@@ -1,9 +1,10 @@
 ﻿using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Numerics.Distributions;
 
@@ -16,9 +17,10 @@ namespace Numerics.Data
     /// <remarks>
     ///     <b> Authors:</b>
     ///     Woodrow Fields, USACE Risk Management Center, woodrow.l.fields@usace.army.mil
+    /// <para>JSON serialization preserves ordinates and validation settings; validity is recomputed when reading.</para>
     /// </remarks> 
     [Serializable]
-    public class UncertainOrderedPairedData : IList<UncertainOrdinate>, INotifyCollectionChanged
+    public class UncertainOrderedPairedData : INotifyCollectionChanged
     {
         #region Members
         // 
@@ -34,6 +36,8 @@ namespace Numerics.Data
         /// <summary>
         /// Gets or sets whether to allow different distribution types in the list. 
         /// </summary>
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         public bool AllowDifferentDistributionTypes
         {
             get { return _allowDifferentDistributionTypes; }
@@ -57,6 +61,9 @@ namespace Numerics.Data
         /// a valid collection also gives monotone curves at those depths. Changing the value re-validates the collection.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not NaN and not in (0, 0.5).</exception>
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
         public double ValidationTailProbability
         {
             get { return _validationTailProbability; }
@@ -72,6 +79,7 @@ namespace Numerics.Data
         /// <summary>
         /// Determines if the list is valid. 
         /// </summary>
+        [JsonIgnore]
         public bool IsValid
         {
             get { return _isValid; }
@@ -80,6 +88,8 @@ namespace Numerics.Data
         /// <summary>
         /// Determines whether the sort order is strict on the X variable. 
         /// </summary>
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         public bool StrictX
         {
             get { return _strictX; }
@@ -96,6 +106,8 @@ namespace Numerics.Data
         /// <summary>
         /// Determines whether the sort order is strict on the Y variable. 
         /// </summary>
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         public bool StrictY
         {
             get { return _strictY; }
@@ -112,6 +124,8 @@ namespace Numerics.Data
         /// <summary>
         /// Gets or sets the sort order of the X variable. 
         /// </summary>
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         public SortOrder OrderX
         {
             get { return _orderX; }
@@ -128,6 +142,8 @@ namespace Numerics.Data
         /// <summary>
         /// Gets or sets the sort order of the Y variable. 
         /// </summary>
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         public SortOrder OrderY
         {
             get { return _orderY; }
@@ -144,21 +160,39 @@ namespace Numerics.Data
         /// <summary>
         /// Gets the univariate distribution type. 
         /// </summary>
+        [JsonInclude]
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         public UnivariateDistributionType Distribution { get; private set; }
+
+        /// <summary>
+        /// Gets the ordinates in their stored order.
+        /// </summary>
+        [JsonInclude]
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        public List<UncertainOrdinate> Ordinates
+        {
+            get => _uncertainOrdinates;
+            private set => _uncertainOrdinates = value;
+        }
 
         /// <summary>
         /// Gets the count of the number of UncertainOrdinates currently stored
         /// </summary>
+        [JsonIgnore]
         public int Count => _uncertainOrdinates.Count;
 
         /// <summary>
         /// Boolean that dictates if an object is read-only or can be modified
         /// </summary>
+        [JsonIgnore]
         public bool IsReadOnly => false;
 
         /// <summary>
         /// Boolean of whether or not to invoke anything on CollectionChanged
         /// </summary>
+        [JsonIgnore]
         public bool SuppressCollectionChanged { get; set; } = false;
 
         /// <summary>
@@ -169,6 +203,28 @@ namespace Numerics.Data
         #endregion
 
         #region Construction
+
+        /// <summary>
+        /// Reconstructs JSON data and validates the completed collection.
+        /// </summary>
+        [JsonConstructor]
+        private UncertainOrderedPairedData(bool strictX, bool strictY, SortOrder orderX, SortOrder orderY,
+            UnivariateDistributionType distribution, bool allowDifferentDistributionTypes,
+            double validationTailProbability, List<UncertainOrdinate> ordinates)
+        {
+            _uncertainOrdinates = ordinates ?? throw new JsonException("Ordinates cannot be null.");
+            _strictX = strictX;
+            _strictY = strictY;
+            _orderX = orderX;
+            _orderY = orderY;
+            Distribution = distribution;
+            _allowDifferentDistributionTypes = allowDifferentDistributionTypes;
+            _validationTailProbability = validationTailProbability;
+            if (double.IsNaN(validationTailProbability) || (validationTailProbability > 0 && validationTailProbability < 0.5))
+                Validate();
+            else
+                _isValid = false;
+        }
 
         /// <summary>
         /// Create empty instance of the uncertain ordered paired data class.
@@ -818,15 +874,6 @@ namespace Numerics.Data
         /// </summary>
         /// <returns>An enumerator for the collection.</returns>
         public IEnumerator<UncertainOrdinate> GetEnumerator()
-        {
-            return _uncertainOrdinates.GetEnumerator();
-        }
-
-        /// <summary>
-        /// Returns an enumerator that iterates through the collection.
-        /// </summary>
-        /// <returns>An enumerator for the collection.</returns>
-        IEnumerator IEnumerable.GetEnumerator()
         {
             return _uncertainOrdinates.GetEnumerator();
         }

@@ -98,7 +98,7 @@ namespace Numerics.Functions
             {
                 if (value == true)
                 {
-                    _pairedData = new UncertainOrderedPairedData(_pairedData, _pairedData.StrictX, _pairedData.OrderX, _pairedData.StrictY, _pairedData.OrderY, Distributions.UnivariateDistributionType.Deterministic);
+                    _pairedData = new UncertainOrderedPairedData(_pairedData.Ordinates, _pairedData.StrictX, _pairedData.OrderX, _pairedData.StrictY, _pairedData.OrderY, Distributions.UnivariateDistributionType.Deterministic);
                 }
             }
         }

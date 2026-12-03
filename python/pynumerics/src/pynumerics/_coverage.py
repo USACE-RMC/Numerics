@@ -765,6 +765,7 @@ COVERAGE: dict[str, Entry] = {
             'Item': '__getitem__',
             'OrderX': 'order_x',
             'OrderY': 'order_y',
+            'Ordinates': Excluded('JSON persistence view; iterate the paired-data wrapper instead'),
             'RaiseCollectionChangedReset': Excluded('collection-change notification for UI binding'),
             'Remove': 'remove',
             'RemoveAt': 'remove_at',

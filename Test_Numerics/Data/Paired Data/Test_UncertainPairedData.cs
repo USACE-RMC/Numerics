@@ -179,11 +179,11 @@ namespace Data.PairedData
             Assert.AreEqual(pairedData.Count - 1, test5);
 
             // Test RemoveRange
-            int prevCount = pairedData.Count();
+            int prevCount = pairedData.Count;
             ordinate = pairedData[2];
             pairedData.RemoveRange(0, 2);
             UncertainOrdinate test6 = pairedData[0];
-            int currCount = pairedData.Count();
+            int currCount = pairedData.Count;
             Assert.AreEqual(prevCount - 2, currCount);
             Assert.AreEqual(ordinate, test6);
 
@@ -206,7 +206,7 @@ namespace Data.PairedData
             // Test AddRange
             var toAdd = new List<UncertainOrdinate>() { new UncertainOrdinate(3, new Triangular(6, 8, 12)), new UncertainOrdinate(5, new Triangular(13, 19, 20)), new UncertainOrdinate(7, new Triangular(16, 22, 28)) };
             pairedData.AddRange(toAdd);
-            var test7 = pairedData.Count();
+            var test7 = pairedData.Count;
             Assert.AreEqual(7, test7);
             for (int k = 0; k < toAdd.Count(); k++)
             {
@@ -215,7 +215,7 @@ namespace Data.PairedData
 
             // Test Clear
             pairedData.Clear();
-            Assert.AreEqual(0, pairedData.Count());
+            Assert.AreEqual(0, pairedData.Count);
 
         }
 
