@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Numerics.Data;
@@ -33,31 +34,19 @@ namespace Numerics.Utilities
         /// <exception cref="JsonException">The JSON is malformed, required data is missing, an ordinate's Y distribution is null, or the tail probability is invalid.</exception>
         public override UncertainOrderedPairedData? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            var data = JsonSerializer.Deserialize<CollectionData>(ref reader, options);
+            var data = JsonSerializer.Deserialize<UncertainOrderedPairedDataDto>(ref reader, options);
             if (data is null) return null;
             if (data.Ordinates is null) throw new JsonException("Ordinates cannot be null.");
 
-            var result = new UncertainOrderedPairedData(data.StrictX, data.OrderX, data.StrictY, data.OrderY,
-                data.Distribution, capacity: data.Ordinates.Length)
-            {
-                AllowDifferentDistributionTypes = data.AllowDifferentDistributionTypes
-            };
             try
             {
-                result.ValidationTailProbability = data.ValidationTailProbability;
+                return new UncertainOrderedPairedData(data.Ordinates, data.StrictX, data.OrderX, data.StrictY, data.OrderY,
+                    data.Distribution, data.AllowDifferentDistributionTypes, data.ValidationTailProbability);
             }
             catch (ArgumentOutOfRangeException exception)
             {
                 throw new JsonException("Invalid validation tail probability.", exception);
             }
-
-            foreach (var ordinate in data.Ordinates)
-            {
-                if (ordinate.Y is null) throw new JsonException("Ordinate Y distribution cannot be null.");
-                result.AddWithoutValidating(new UncertainOrdinate(ordinate.X, ordinate.Y));
-            }
-            result.Validate();
-            return result;
         }
 
         /// <summary>
@@ -68,7 +57,7 @@ namespace Numerics.Utilities
         /// <param name="options">Serialization options.</param>
         public override void Write(Utf8JsonWriter writer, UncertainOrderedPairedData value, JsonSerializerOptions options)
         {
-            var data = new CollectionData
+            var data = new UncertainOrderedPairedDataDto
             {
                 StrictX = value.StrictX,
                 StrictY = value.StrictY,
@@ -77,19 +66,14 @@ namespace Numerics.Utilities
                 Distribution = value.Distribution,
                 AllowDifferentDistributionTypes = value.AllowDifferentDistributionTypes,
                 ValidationTailProbability = value.ValidationTailProbability,
-                Ordinates = new OrdinateData[value.Count]
+                Ordinates = value.OrdinatesForSerialization
             };
-            for (int i = 0; i < data.Ordinates.Length; i++)
-            {
-                var ordinate = value[i];
-                data.Ordinates[i] = new OrdinateData { X = ordinate.X, Y = ordinate.Y };
-            }
             JsonSerializer.Serialize(writer, data, options);
         }
 
-        private sealed class CollectionData
+        private sealed class UncertainOrderedPairedDataDto
         {
-            public CollectionData() { }
+            public UncertainOrderedPairedDataDto() { }
 
             [JsonRequired]
             [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
@@ -122,20 +106,7 @@ namespace Numerics.Utilities
 
             [JsonRequired]
             [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-            public OrdinateData[] Ordinates { get; set; } = Array.Empty<OrdinateData>();
-        }
-
-        private struct OrdinateData
-        {
-            [JsonRequired]
-            [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-            [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
-            public double X { get; set; }
-
-            [JsonRequired]
-            [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-            [JsonConverter(typeof(UnivariateDistributionConverter))]
-            public UnivariateDistributionBase? Y { get; set; }
+            public List<UncertainOrdinate>? Ordinates { get; set; }
         }
     }
 }

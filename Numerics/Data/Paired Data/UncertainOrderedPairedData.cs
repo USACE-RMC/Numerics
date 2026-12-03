@@ -175,6 +175,25 @@ namespace Numerics.Data
         #region Construction
 
         /// <summary>
+        /// Takes ownership of deserialized ordinates and validates them with the supplied settings.
+        /// </summary>
+        internal UncertainOrderedPairedData(List<UncertainOrdinate> ordinates, bool strictX, SortOrder orderX,
+            bool strictY, SortOrder orderY, UnivariateDistributionType distribution,
+            bool allowDifferentDistributionTypes, double validationTailProbability)
+        {
+            UncertainOrdinate.ValidateTailProbability(validationTailProbability);
+            _uncertainOrdinates = ordinates;
+            _strictX = strictX;
+            _strictY = strictY;
+            _orderX = orderX;
+            _orderY = orderY;
+            Distribution = distribution;
+            _allowDifferentDistributionTypes = allowDifferentDistributionTypes;
+            _validationTailProbability = validationTailProbability;
+            Validate();
+        }
+
+        /// <summary>
         /// Create empty instance of the uncertain ordered paired data class.
         /// </summary>
         /// <param name="strictOnX">Boolean indicating if x values are strictly increasing/decreasing. True means x values cannot be equal.</param>
@@ -717,14 +736,9 @@ namespace Numerics.Data
         }
 
         /// <summary>
-        /// Appends an ordinate during deserialization without validation or collection notifications.
+        /// Gets the backing list for JSON serialization without copying its ordinates.
         /// </summary>
-        /// <param name="item">The reconstructed ordinate to append.</param>
-        /// <remarks>Call <see cref="Validate"/> after loading all ordinates and clearing <see cref="SuppressCollectionChanged"/>.</remarks>
-        internal void AddWithoutValidating(UncertainOrdinate item)
-        {
-            _uncertainOrdinates.Add(item);
-        }
+        internal List<UncertainOrdinate> OrdinatesForSerialization => _uncertainOrdinates;
 
         /// <summary>
         /// Add a series of ordinates to the collection.

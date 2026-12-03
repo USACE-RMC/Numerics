@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -15,6 +16,45 @@ namespace Serialization
     [TestClass]
     public class Test_UncertainOrderedPairedDataJson
     {
+        /// <summary>
+        /// Ordinate attributes preserve X and Y and recompute validity independently of the collection.
+        /// </summary>
+        /// <param name="x">The X value.</param>
+        /// <param name="expectedValidity">The reconstructed validity.</param>
+        [TestMethod]
+        [DataRow(0d, true)]
+        [DataRow(double.NaN, false)]
+        [DataRow(double.PositiveInfinity, false)]
+        [DataRow(double.NegativeInfinity, false)]
+        public void Ordinate_RoundTrip_RecomputesValidity(double x, bool expectedValidity)
+        {
+            var original = new UncertainOrdinate(x, new Normal(10, 2)) { IsValid = !expectedValidity };
+            string json = JsonSerializer.Serialize(original);
+            var restored = JsonSerializer.Deserialize<UncertainOrdinate>(json);
+
+            Assert.AreEqual(x, restored.X);
+            Assert.AreEqual(expectedValidity, restored.IsValid);
+            Assert.AreEqual(UnivariateDistributionType.Normal, restored.Y.Type);
+            CollectionAssert.AreEqual(original.Y.GetParameters, restored.Y.GetParameters);
+            using var document = JsonDocument.Parse(json);
+            CollectionAssert.AreEquivalent(new[] { "X", "Y" }, document.RootElement.EnumerateObject().Select(p => p.Name).ToArray());
+        }
+
+        /// <summary>
+        /// Direct ordinate deserialization requires X and a non-null Y distribution.
+        /// </summary>
+        /// <param name="json">Incomplete or invalid ordinate JSON.</param>
+        [TestMethod]
+        [DataRow("{}")]
+        [DataRow("{\"X\":0}")]
+        [DataRow("{\"Y\":null}")]
+        [DataRow("{\"X\":0,\"Y\":null}")]
+        [DataRow("{\"X\":0,\"Y\":{}}")]
+        public void Ordinate_Read_RejectsMissingFieldsAndNullDistribution(string json)
+        {
+            Assert.ThrowsExactly<JsonException>(() => JsonSerializer.Deserialize<UncertainOrdinate>(json));
+        }
+
         /// <summary>
         /// Default serializer options preserve ordering, strictness, and distribution parameters.
         /// </summary>
@@ -94,23 +134,23 @@ namespace Serialization
         }
 
         /// <summary>
-        /// Construction appends defer collection validation and notifications until loading completes.
+        /// Deserialization retains the supplied list and computes collection validity.
         /// </summary>
         [TestMethod]
-        public void DeserializationAppend_DefersValidationAndNotifications()
+        public void DeserializationConstructor_RetainsListAndValidates()
         {
-            var data = new UncertainOrderedPairedData(true, SortOrder.Ascending, true, SortOrder.Ascending, UnivariateDistributionType.Normal);
-            int notifications = 0;
-            data.CollectionChanged += (_, _) => notifications++;
+            var ordinates = new List<UncertainOrdinate>
+            {
+                new UncertainOrdinate(0, new Normal(10, 1)),
+                new UncertainOrdinate(1, new Normal(0, 1))
+            };
+            var data = new UncertainOrderedPairedData(ordinates, true, SortOrder.Ascending, true, SortOrder.Ascending,
+                UnivariateDistributionType.Normal, false, double.NaN);
 
-            data.AddWithoutValidating(new UncertainOrdinate(0, new Normal(10, 1)));
-            data.AddWithoutValidating(new UncertainOrdinate(1, new Normal(0, 1)));
-
+            Assert.AreSame(ordinates, data.OrdinatesForSerialization);
             Assert.AreEqual(2, data.Count);
-            Assert.IsTrue(data.IsValid);
-            Assert.AreEqual(0, notifications);
-            data.Validate();
             Assert.IsFalse(data.IsValid);
+            Assert.IsFalse(data.SuppressCollectionChanged);
         }
 
         /// <summary>
