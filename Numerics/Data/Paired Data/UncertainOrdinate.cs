@@ -2,8 +2,11 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Numerics.Distributions;
+using Numerics.Utilities;
 
 namespace Numerics.Data
 {
@@ -24,7 +27,7 @@ namespace Numerics.Data
     /// </para>
     /// </remarks>
     [Serializable]
-    public struct UncertainOrdinate
+    public struct UncertainOrdinate : IJsonOnDeserialized
     {
 
         #region Construction
@@ -101,22 +104,40 @@ namespace Numerics.Data
         /// <summary>
         /// X Value.
         /// </summary>
+        [JsonInclude]
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
         public double X;
 
         /// <summary>
         /// Y distribution.
         /// </summary>
+        [JsonInclude]
+        [JsonRequired]
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        [JsonConverter(typeof(UnivariateDistributionConverter))]
         public UnivariateDistributionBase? Y;
 
         /// <summary>
         /// Boolean indicating if the ordinate has valid numeric values or not.
         /// </summary>
+        [JsonIgnore]
         public bool IsValid;
 
         #endregion
 
         #region Methods
-        
+
+        /// <summary>
+        /// Recomputes validity after reading X and Y from JSON.
+        /// </summary>
+        /// <exception cref="JsonException">The Y distribution is null.</exception>
+        void IJsonOnDeserialized.OnDeserialized()
+        {
+            if (Y is null) throw new JsonException("Ordinate Y distribution cannot be null.");
+            IsValid = !double.IsInfinity(X) && !double.IsNaN(X) && Y.ParametersValid;
+        }
 
         /// <summary>
         /// Sample the uncertain ordinate to return a 'sampled' ordinate value.

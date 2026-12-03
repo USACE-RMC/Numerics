@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Numerics.Distributions;
+using Numerics.Utilities;
 
 namespace Numerics.Data
 {
@@ -16,8 +18,10 @@ namespace Numerics.Data
     /// <remarks>
     ///     <b> Authors:</b>
     ///     Woodrow Fields, USACE Risk Management Center, woodrow.l.fields@usace.army.mil
+    /// <para>JSON serialization preserves ordinates and validation settings; validity is recomputed when reading.</para>
     /// </remarks> 
     [Serializable]
+    [JsonConverter(typeof(UncertainOrderedPairedDataConverter))]
     public class UncertainOrderedPairedData : IList<UncertainOrdinate>, INotifyCollectionChanged
     {
         #region Members
@@ -169,6 +173,25 @@ namespace Numerics.Data
         #endregion
 
         #region Construction
+
+        /// <summary>
+        /// Takes ownership of deserialized ordinates and validates them with the supplied settings.
+        /// </summary>
+        internal UncertainOrderedPairedData(List<UncertainOrdinate> ordinates, bool strictX, SortOrder orderX,
+            bool strictY, SortOrder orderY, UnivariateDistributionType distribution,
+            bool allowDifferentDistributionTypes, double validationTailProbability)
+        {
+            UncertainOrdinate.ValidateTailProbability(validationTailProbability);
+            _uncertainOrdinates = ordinates;
+            _strictX = strictX;
+            _strictY = strictY;
+            _orderX = orderX;
+            _orderY = orderY;
+            Distribution = distribution;
+            _allowDifferentDistributionTypes = allowDifferentDistributionTypes;
+            _validationTailProbability = validationTailProbability;
+            Validate();
+        }
 
         /// <summary>
         /// Create empty instance of the uncertain ordered paired data class.
@@ -711,6 +734,11 @@ namespace Numerics.Data
             if (SuppressCollectionChanged == false)
                 CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, _uncertainOrdinates.Count - 1));
         }
+
+        /// <summary>
+        /// Gets the backing list for JSON serialization without copying its ordinates.
+        /// </summary>
+        internal List<UncertainOrdinate> OrdinatesForSerialization => _uncertainOrdinates;
 
         /// <summary>
         /// Add a series of ordinates to the collection.
