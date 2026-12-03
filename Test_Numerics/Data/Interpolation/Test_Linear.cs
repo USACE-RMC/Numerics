@@ -515,5 +515,47 @@ namespace Data.Interpolation
             Assert.AreEqual(1d, linear.Interpolate(3d), 0d);
             Assert.AreEqual(0.2, linear.Interpolate(1d), 1E-15);
         }
+
+        /// <summary>
+        /// An interpolater over arrays reads them directly; it must return exactly what the same values held in a
+        /// list return, for the searches and for linear interpolation, in both sort orders and with repeated
+        /// (correlated) and scattered (bisection) queries, inside and outside the table.
+        /// </summary>
+        [TestMethod]
+        public void Test_ArrayAndListBackedAreIdentical()
+        {
+            var random = new Random(12345);
+            var xs = new double[257];
+            var ys = new double[257];
+            double x = -3.0;
+            for (int i = 0; i < xs.Length; i++)
+            {
+                x += 0.01 + random.NextDouble();
+                xs[i] = x;
+                ys[i] = Math.Sin(x) * 100.0 + random.NextDouble();
+            }
+            foreach (var order in new[] { SortOrder.Ascending, SortOrder.Descending })
+            {
+                var ax = (double[])xs.Clone();
+                var ay = (double[])ys.Clone();
+                if (order == SortOrder.Descending) { Array.Reverse(ax); Array.Reverse(ay); }
+                var fromArrays = new Linear(ax, ay, order);
+                var fromLists = new Linear(ax.ToList(), ay.ToList(), order);
+                double lo = xs[0] - 5.0, hi = xs[xs.Length - 1] + 5.0;
+                double walk = lo;
+                for (int k = 0; k < 20000; k++)
+                {
+                    // Alternate a slow walk (hunt) with jumps (bisection), plus the exact knots.
+                    double q = k % 7 == 0 ? lo + random.NextDouble() * (hi - lo)
+                        : k % 11 == 0 ? ax[random.Next(ax.Length)]
+                        : (walk += 0.05) > hi ? (walk = lo) : walk;
+                    Assert.AreEqual(fromLists.BisectionSearch(q), fromArrays.BisectionSearch(q));
+                    Assert.AreEqual(fromLists.HuntSearch(q), fromArrays.HuntSearch(q));
+                    double a = fromArrays.Interpolate(q), b = fromLists.Interpolate(q);
+                    Assert.AreEqual(BitConverter.DoubleToInt64Bits(b), BitConverter.DoubleToInt64Bits(a), $"x = {q:R}");
+                }
+            }
+        }
+
     }
 }

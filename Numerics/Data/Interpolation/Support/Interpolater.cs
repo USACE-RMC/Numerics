@@ -106,12 +106,37 @@ namespace Numerics.Data
         /// <summary>
         /// The array of x-values.
         /// </summary>
-        public IList<double> XValues { get; protected set; }
+        public IList<double> XValues
+        {
+            get => _xValues;
+            protected set { _xValues = value; XArray = value as double[]; }
+        }
 
         /// <summary>
         /// The array of y-values.
         /// </summary>
-        public IList<double> YValues { get; protected set; }
+        public IList<double> YValues
+        {
+            get => _yValues;
+            protected set { _yValues = value; YArray = value as double[]; }
+        }
+
+        private IList<double> _xValues = null!;
+        private IList<double> _yValues = null!;
+
+        /// <summary>
+        /// The x-values when they are held in an array, otherwise null.
+        /// </summary>
+        /// <remarks>
+        /// The searches and <see cref="Linear"/> read an array directly instead of through <see cref="IList{T}"/>, which
+        /// costs an interface call per element. The values read, and so the results, are the same.
+        /// </remarks>
+        internal double[]? XArray { get; private set; }
+
+        /// <summary>
+        /// The y-values when they are held in an array, otherwise null.
+        /// </summary>
+        internal double[]? YArray { get; private set; }
 
         /// <summary>
         /// The sort order of the x-values, either ascending or descending. Default = Ascending. 
@@ -218,6 +243,19 @@ namespace Numerics.Data
         {
             int ju = Count - 1, jm, jl = 0;
             bool ascnd = SortOrder == SortOrder.Ascending;
+            double[]? xs = XArray;
+            if (xs != null)
+            {
+                while (ju - jl > 1)
+                {
+                    jm = (ju + jl) >> 1;
+                    if (x >= xs[jm] == ascnd)
+                        jl = jm;
+                    else
+                        ju = jm;
+                }
+                return jl;
+            }
             while (ju - jl > 1)
             {
                 jm = (ju + jl) >> 1;
@@ -238,6 +276,8 @@ namespace Numerics.Data
         /// </returns>
         public int HuntSearch(double x)
         {
+            double[]? xs = XArray;
+            if (xs != null) return HuntSearch(xs, x);
             int jl = SearchStart, jm, ju, inc = 1;
             bool ascnd = SortOrder == SortOrder.Ascending;
             if (jl < 0 || jl > Count - 1)
@@ -281,6 +321,64 @@ namespace Numerics.Data
             {
                 jm = (ju + jl) >> 1;
                 if (x >= XValues[jm] == ascnd)
+                    jl = jm;
+                else
+                    ju = jm;
+            }
+            return jl;
+        }
+
+        /// <summary>
+        /// <see cref="HuntSearch(double)"/> over the x-values held in an array.
+        /// </summary>
+        /// <param name="xs">The x-values.</param>
+        /// <param name="x">The value to search for.</param>
+        /// <returns>The lower bound of the location of a value.</returns>
+        private int HuntSearch(double[] xs, double x)
+        {
+            int jl = SearchStart, jm, ju, inc = 1;
+            bool ascnd = SortOrder == SortOrder.Ascending;
+            if (jl < 0 || jl > Count - 1)
+            {
+                jl = 0;
+                ju = Count - 1;
+            }
+            else
+            {
+                if (x >= xs[jl] == ascnd)
+                {
+                    for (; ; )
+                    {
+                        ju = jl + inc;
+                        if (ju >= Count - 1) { ju = Count - 1; break; }
+                        else if (x < xs[ju] == ascnd) break;
+                        else
+                        {
+                            jl = ju;
+                            inc += inc;
+                        }
+                    }
+                }
+                else
+                {
+                    ju = jl;
+                    for (; ; )
+                    {
+                        jl = jl - inc;
+                        if (jl <= 0) { jl = 0; break; }
+                        else if (x >= xs[jl] == ascnd) break;
+                        else
+                        {
+                            ju = jl;
+                            inc += inc;
+                        }
+                    }
+                }
+            }
+            while (ju - jl > 1)
+            {
+                jm = (ju + jl) >> 1;
+                if (x >= xs[jm] == ascnd)
                     jl = jm;
                 else
                     ju = jm;

@@ -161,8 +161,8 @@ namespace Numerics.Data
             int j = X2LI.Search(x2);
 
             // Get x1 transform
-            x1i = X1LI.XValues[i];
-            x1ii = X1LI.XValues[i + 1];
+            x1i = X1Values[i];
+            x1ii = X1Values[i + 1];
             x1lb = X1Values[0];
             x1ub = X1Values[X1LI.Count - 1];
             if (X1Transform == Transform.Logarithmic)
@@ -183,8 +183,8 @@ namespace Numerics.Data
             }
 
             // Get x2 transform
-            x2j = X2LI.YValues[j];
-            x2jj = X2LI.YValues[j + 1];
+            x2j = X2Values[j];
+            x2jj = X2Values[j + 1];
             x2lb = X2Values[0];
             x2ub = X2Values[X2LI.Count - 1];
             if (X2Transform == Transform.Logarithmic)

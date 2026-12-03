@@ -71,6 +71,8 @@ namespace Numerics.Data
         /// <inheritdoc/>
         public override double BaseInterpolate(double x, int index)
         {
+            if (XTransform == Transform.None && YTransform == Transform.None && XArray is double[] xs && YArray is double[] ys)
+                return BaseInterpolate(xs, ys, x, index);
             // See if x is out of range
             if ((SortOrder == SortOrder.Ascending && x <= XValues[0]) || 
                 (SortOrder == SortOrder.Descending && x >= XValues[0])) return YValues[0];
@@ -144,6 +146,26 @@ namespace Numerics.Data
 
             // return NaN if this point is reached
             return double.NaN;
+        }
+
+        /// <summary>
+        /// <see cref="BaseInterpolate(double, int)"/> with no transforms, over x- and y-values held in arrays.
+        /// </summary>
+        /// <param name="xs">The x-values.</param>
+        /// <param name="ys">The y-values.</param>
+        /// <param name="x">The value to interpolate.</param>
+        /// <param name="index">The zero-based index of the lower bound of the interpolation interval.</param>
+        /// <returns>The interpolated value; the same arithmetic as the general path.</returns>
+        private double BaseInterpolate(double[] xs, double[] ys, double x, int index)
+        {
+            if ((SortOrder == SortOrder.Ascending && x <= xs[0]) ||
+                (SortOrder == SortOrder.Descending && x >= xs[0])) return ys[0];
+            if ((SortOrder == SortOrder.Ascending && x >= xs[Count - 1]) ||
+                (SortOrder == SortOrder.Descending && x <= xs[Count - 1])) return ys[Count - 1];
+            double x1 = xs[index], x2 = xs[index + 1], y1 = ys[index], y2 = ys[index + 1];
+            double y = (x2 - x1) == 0 ? y1 : y1 + (x - x1) / (x2 - x1) * (y2 - y1);
+            if (double.IsNaN(y)) y = OrderedPairedData.InfiniteEndpointLimit(x, x1, x2, y1, y2);
+            return y;
         }
 
         /// <summary>
