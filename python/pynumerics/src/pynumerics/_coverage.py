@@ -3822,6 +3822,8 @@ COVERAGE: dict[str, Entry] = {
     'Numerics.Utilities.String2DArrayConverter': Excluded('Utilities serialization converter'),
     'Numerics.Utilities.UncertainOrderedPairedDataConverter':
         Excluded('Utilities serialization converter; paired data XML round trip is to_xml'),
+    'Numerics.Utilities.UncertainOrderedPairedDataDirectConverter':
+        Excluded('Experimental serialization converter for the DTO comparison benchmark'),
     'Numerics.Utilities.UnivariateDistributionConverter':
         Excluded('Utilities serialization converter; XML round trip is to_xml'),
 }
