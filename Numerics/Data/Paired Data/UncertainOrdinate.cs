@@ -129,6 +129,84 @@ namespace Numerics.Data
 
         #region Methods
 
+        private static readonly UnivariateDistributionConverter JsonDistributionConverter = new UnivariateDistributionConverter();
+
+        /// <summary>
+        /// Writes this ordinate directly to the collection's JSON writer.
+        /// </summary>
+        internal void WriteJson(Utf8JsonWriter writer)
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName(nameof(X));
+            WriteJsonDouble(writer, X);
+            writer.WritePropertyName(nameof(Y));
+            if (Y is null)
+                writer.WriteNullValue();
+            else
+                JsonDistributionConverter.Write(writer, Y, JsonSerializerOptions.Default);
+            writer.WriteEndObject();
+        }
+
+        /// <summary>
+        /// Reads X and Y directly and computes ordinate validity.
+        /// </summary>
+        internal static UncertainOrdinate ReadJson(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.StartObject) throw new JsonException("Expected an ordinate object.");
+            double x = 0;
+            UnivariateDistributionBase? y = null;
+            bool hasX = false, hasY = false;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Expected an ordinate property name.");
+                bool isX = reader.ValueTextEquals(nameof(X));
+                bool isY = reader.ValueTextEquals(nameof(Y));
+                if (!reader.Read()) throw new JsonException("Expected an ordinate property value.");
+                if (isX)
+                {
+                    x = ReadJsonDouble(ref reader);
+                    hasX = true;
+                }
+                else if (isY)
+                {
+                    y = JsonDistributionConverter.Read(ref reader, typeof(UnivariateDistributionBase), JsonSerializerOptions.Default);
+                    hasY = true;
+                }
+                else
+                    reader.Skip();
+            }
+            if (reader.TokenType != JsonTokenType.EndObject || !hasX || !hasY)
+                throw new JsonException("Ordinate X and Y are required.");
+            if (y is null) throw new JsonException("Ordinate Y distribution cannot be null.");
+            return new UncertainOrdinate(x, y);
+        }
+
+        /// <summary>
+        /// Reads a numeric value or a named non-finite number.
+        /// </summary>
+        internal static double ReadJsonDouble(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out double value)) return value;
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                if (reader.ValueTextEquals("NaN")) return double.NaN;
+                if (reader.ValueTextEquals("Infinity")) return double.PositiveInfinity;
+                if (reader.ValueTextEquals("-Infinity")) return double.NegativeInfinity;
+            }
+            throw new JsonException("Expected a number or a named floating-point literal.");
+        }
+
+        /// <summary>
+        /// Writes non-finite numbers as their named string literals.
+        /// </summary>
+        internal static void WriteJsonDouble(Utf8JsonWriter writer, double value)
+        {
+            if (double.IsNaN(value)) writer.WriteStringValue("NaN");
+            else if (double.IsPositiveInfinity(value)) writer.WriteStringValue("Infinity");
+            else if (double.IsNegativeInfinity(value)) writer.WriteStringValue("-Infinity");
+            else writer.WriteNumberValue(value);
+        }
+
         /// <summary>
         /// Recomputes validity after reading X and Y from JSON.
         /// </summary>
