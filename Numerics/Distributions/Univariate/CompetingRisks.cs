@@ -1509,6 +1509,9 @@ namespace Numerics.Distributions
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="xElement"/> is null.</exception>
         /// <exception cref="ArgumentException">Thrown when serialized configuration, parameters, or correlation data is malformed.</exception>
         /// <remarks>
+        /// Stored component parameters that do not define valid distributions, including non-finite values and an empty
+        /// component list, are restored as stored and do not throw: the returned distribution reports them through
+        /// <see cref="UnivariateDistributionBase.ParametersValid"/>. A populated correlation matrix must still be valid.
         /// Deserialization preserves the saved dependency mode even when optional correlation data
         /// is absent. Empty correlation elements and complete component-sized all-zero matrices
         /// written by earlier applications are treated as an unconfigured matrix. This permits
@@ -1530,10 +1533,11 @@ namespace Numerics.Distributions
             if (type != UnivariateDistributionType.CompetingRisks) return null;
 
             var distributionsAttribute = xElement.Attribute(nameof(Distributions));
-            if (distributionsAttribute == null || string.IsNullOrWhiteSpace(distributionsAttribute.Value))
+            if (distributionsAttribute == null)
                 throw new ArgumentException("The serialized competing-risks distribution has no component distributions.", nameof(xElement));
 
-            string[] typeTokens = distributionsAttribute.Value.Split('|');
+            // An empty attribute is the serialized form of a distribution without components, which has invalid parameters.
+            string[] typeTokens = distributionsAttribute.Value.Length == 0 ? [] : distributionsAttribute.Value.Split('|');
             var componentElements = xElement.Element(ComponentsElementName)?.Elements().ToArray();
             if (componentElements != null && componentElements.Length != typeTokens.Length)
                 throw new ArgumentException("The serialized competing-risks components do not match the component types.", nameof(xElement));
@@ -1609,27 +1613,14 @@ namespace Numerics.Distributions
             var parameters = new double[parameterTokens.Length];
             for (int i = 0; i < parameters.Length; i++)
             {
-                if (!double.TryParse(parameterTokens[i], NumberStyles.Any, CultureInfo.InvariantCulture, out parameters[i])
-                    || !Tools.IsFinite(parameters[i]))
+                if (!double.TryParse(parameterTokens[i], NumberStyles.Any, CultureInfo.InvariantCulture, out parameters[i]))
                     throw new ArgumentException("The serialized competing-risks parameters contain an invalid value.", nameof(xElement));
             }
 
             // Nested component elements are complete; their flattened parameters are informational.
+            // Invalid stored parameters are restored as stored; ParametersValid reports them.
             if (componentElements == null)
-            {
-                int offset = 0;
-                for (int i = 0; i < distributions.Length; i++)
-                {
-                    int count = distributions[i].GetParameters.Length;
-                    var componentParameters = new double[count];
-                    Array.Copy(parameters, offset, componentParameters, 0, count);
-                    distributions[i].ValidateParameters(componentParameters, true);
-                    offset += count;
-                }
                 competingRisks.SetParameters(parameters);
-            }
-            if (!competingRisks.ParametersValid)
-                throw new ArgumentException("The serialized competing-risks parameters are invalid.", nameof(xElement));
 
             var correlationElement = xElement.Element(nameof(CorrelationMatrix));
             if (correlationElement != null)

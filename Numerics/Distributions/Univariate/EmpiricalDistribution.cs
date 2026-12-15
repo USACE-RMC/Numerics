@@ -1143,30 +1143,36 @@ namespace Numerics.Distributions
         /// <see cref="ToXElement"/>.
         /// </summary>
         /// <param name="xElement">The XElement to deserialize.</param>
-        /// <returns>A validated <see cref="EmpiricalDistribution"/>.</returns>
+        /// <returns>The deserialized <see cref="EmpiricalDistribution"/>, with the tables as stored.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="xElement"/> is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when serialized tables, ordering, or transforms are missing or invalid.</exception>
+        /// <exception cref="ArgumentException">Thrown when a table is missing, the tables differ in length, a table value is
+        /// not a number, or the ordering, a transform or another setting is missing or malformed.</exception>
+        /// <remarks>
+        /// Stored tables that do not define a valid distribution (fewer than two ordinates, values out of order,
+        /// non-finite values, probabilities outside [0, 1]) are restored as stored and do not throw: the returned
+        /// distribution reports them through <see cref="UnivariateDistributionBase.ParametersValid"/>, as the
+        /// distribution that was written did.
+        /// </remarks>
         public static EmpiricalDistribution FromXElement(XElement xElement)
         {
             if (xElement == null) throw new ArgumentNullException(nameof(xElement));
             string? xText = xElement.Attribute(nameof(XValues))?.Value;
             string? pText = xElement.Attribute(nameof(ProbabilityValues))?.Value;
-            if (string.IsNullOrWhiteSpace(xText) || string.IsNullOrWhiteSpace(pText))
+            if (xText == null || pText == null)
                 throw new ArgumentException("The serialized empirical distribution is missing its X or probability table.", nameof(xElement));
 
-            string[] xTokens = xText!.Split('|');
-            string[] pTokens = pText!.Split('|');
-            if (xTokens.Length != pTokens.Length || xTokens.Length < 2)
-                throw new ArgumentException("The serialized empirical tables must have equal lengths of at least two.", nameof(xElement));
+            // An empty attribute is the serialized form of an empty table.
+            string[] xTokens = xText.Length == 0 ? [] : xText.Split('|');
+            string[] pTokens = pText.Length == 0 ? [] : pText.Split('|');
+            if (xTokens.Length != pTokens.Length)
+                throw new ArgumentException("The serialized empirical tables must have equal lengths.", nameof(xElement));
 
             var xValues = new double[xTokens.Length];
             var pValues = new double[pTokens.Length];
             for (int i = 0; i < xTokens.Length; i++)
             {
                 if (!double.TryParse(xTokens[i], NumberStyles.Any, CultureInfo.InvariantCulture, out xValues[i])
-                    || !double.TryParse(pTokens[i], NumberStyles.Any, CultureInfo.InvariantCulture, out pValues[i])
-                    || !Tools.IsFinite(xValues[i])
-                    || !Tools.IsFinite(pValues[i]))
+                    || !double.TryParse(pTokens[i], NumberStyles.Any, CultureInfo.InvariantCulture, out pValues[i]))
                     throw new ArgumentException("The serialized empirical distribution contains an invalid table value.", nameof(xElement));
             }
 
@@ -1182,8 +1188,6 @@ namespace Numerics.Distributions
             var distribution = !strictX && strictProbabilities
                 ? new EmpiricalDistribution(xValues, pValues, SortOrder.Ascending, order)
                 : new EmpiricalDistribution(xValues, pValues, strictX, SortOrder.Ascending, strictProbabilities, order, true);
-            if (!distribution.ParametersValid)
-                throw new ArgumentException("The serialized empirical tables do not define a valid distribution.", nameof(xElement));
 
             var xTransformAttribute = xElement.Attribute(nameof(XTransform));
             if (xTransformAttribute != null)

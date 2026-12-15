@@ -21,9 +21,10 @@ namespace Distributions.Univariate
     /// <para>
     /// The fixture strings below were captured verbatim from the 2.1.4 writers. They pin the
     /// factory's contract for files in the 2.1.4 format: well-formed payloads load with
-    /// their exact values, while payloads carrying non-finite parameters, missing attributes,
-    /// unknown types, or damaged correlation matrices are rejected loudly instead of loading
-    /// degraded values. The 2.1.4 scalar writer could not serialize the table-bearing
+    /// their exact values, while payloads with missing attributes, unknown types, or damaged
+    /// correlation matrices are rejected loudly instead of loading degraded values. A payload
+    /// carrying non-finite parameters loads as a distribution that reports invalid parameters.
+    /// The 2.1.4 scalar writer could not serialize the table-bearing
     /// EmpiricalDistribution or KernelDensity at all (it faulted on their parameter arrays), so no
     /// legacy scalar-writer files exist for those types; the tableless-element tests cover
     /// externally authored payloads.
@@ -70,13 +71,18 @@ namespace Distributions.Univariate
 
         /// <summary>
         /// A 2.1.4 payload carrying NaN parameters (a failed-fit artifact the 2.1.4 writer emitted
-        /// silently) is rejected instead of loading a degraded distribution.
+        /// silently) loads with the parameters as stored and reports them as invalid, so it cannot
+        /// be evaluated as a degraded distribution.
         /// </summary>
         [TestMethod]
-        public void LegacyScalarXml_NaNParameters_Rejected()
+        public void LegacyScalarXml_NaNParameters_LoadAsInvalid()
         {
-            Assert.Throws<ArgumentException>(
-                () => UnivariateDistributionFactory.CreateDistribution(XElement.Parse(NormalNaNParameters)));
+            var normal = (Normal)UnivariateDistributionFactory.CreateDistribution(XElement.Parse(NormalNaNParameters));
+            Assert.IsFalse(normal.ParametersValid);
+            Assert.IsTrue(double.IsNaN(normal.Mu));
+            Assert.IsTrue(double.IsNaN(normal.Sigma));
+            Assert.IsNotNull(normal.ValidateParameters(normal.GetParameters, false));
+            Assert.Throws<ArgumentOutOfRangeException>(() => normal.CDF(0d));
         }
 
         /// <summary>

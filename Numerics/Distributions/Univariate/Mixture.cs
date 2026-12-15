@@ -1580,7 +1580,8 @@ namespace Numerics.Distributions
                 var weightsAttr = xElement.Attribute(nameof(Weights));
                 if (weightsAttr != null)
                 {
-                    var w = weightsAttr.Value.Split('|');
+                    // An empty attribute is the serialized form of an empty list.
+                    string[] w = weightsAttr.Value.Length == 0 ? [] : weightsAttr.Value.Split('|');
                     for (int i = 0; i < w.Length; i++)
                     {
                         double.TryParse(w[i], NumberStyles.Any, CultureInfo.InvariantCulture, out var weight);
@@ -1590,7 +1591,7 @@ namespace Numerics.Distributions
                 var distsAttr = xElement.Attribute(nameof(Distributions));
                 if (distsAttr != null)
                 {
-                    var types = distsAttr.Value.Split('|');
+                    string[] types = distsAttr.Value.Length == 0 ? [] : distsAttr.Value.Split('|');
                     for (int i = 0; i < types.Length; i++)
                     {
                         Enum.TryParse(types[i], out UnivariateDistributionType distType);
@@ -1626,7 +1627,7 @@ namespace Numerics.Distributions
                 var paramsAttr = xElement.Attribute("Parameters");
                 if (paramsAttr != null)
                 {
-                    var vals = paramsAttr.Value.Split('|');
+                    string[] vals = paramsAttr.Value.Length == 0 ? [] : paramsAttr.Value.Split('|');
                     var parameters = new List<double>();
                     for (int i = 0; i < vals.Length; i++)
                     {

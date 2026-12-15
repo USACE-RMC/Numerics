@@ -681,6 +681,7 @@ namespace Numerics.Distributions
                     _50th = _50th,
                     _95th = _95th
                 };
+                pert._parametersValid = pert.ValidateParameters(_5th, _50th, _95th, false) is null;
 
                 return pert;
             }

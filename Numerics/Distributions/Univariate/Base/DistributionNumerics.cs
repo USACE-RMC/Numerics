@@ -200,8 +200,9 @@ namespace Numerics.Distributions
                         logPearson.Base = logPearsonBase > 1d ? logPearsonBase : throw InvalidBase(element);
                     break;
                 case LnNormal lnNormal:
-                    bool hasMu = TryReadAttribute(element, nameof(LnNormal.Mu), out double mu);
-                    bool hasSigma = TryReadAttribute(element, nameof(LnNormal.Sigma), out double sigma);
+                    // The coordinates are parameters: invalid stored values are restored and reported by ParametersValid.
+                    bool hasMu = TryReadAttribute(element, nameof(LnNormal.Mu), out double mu, false);
+                    bool hasSigma = TryReadAttribute(element, nameof(LnNormal.Sigma), out double sigma, false);
                     if (hasMu != hasSigma)
                         throw new ArgumentException("The serialized natural-log coordinates must include both Mu and Sigma.", nameof(element));
                     if (hasMu)
@@ -213,19 +214,21 @@ namespace Numerics.Distributions
             }
         }
 
-        /// <summary>Parses an optional finite floating-point attribute.</summary>
+        /// <summary>Parses an optional floating-point attribute.</summary>
         /// <param name="element">The element holding the attribute.</param>
         /// <param name="name">The attribute name.</param>
         /// <param name="value">The parsed value, or zero when the attribute is absent.</param>
+        /// <param name="requireFinite">Whether a NaN or infinite value is rejected.</param>
         /// <returns><see langword="true"/> when the attribute is present; otherwise, <see langword="false"/>.</returns>
-        /// <exception cref="ArgumentException">The attribute is present but is not a finite number.</exception>
-        private static bool TryReadAttribute(XElement element, string name, out double value)
+        /// <exception cref="ArgumentException">The attribute is present but is not a number, or is not finite when
+        /// <paramref name="requireFinite"/> is true.</exception>
+        private static bool TryReadAttribute(XElement element, string name, out double value, bool requireFinite = true)
         {
             value = 0d;
             var attribute = element.Attribute(name);
             if (attribute == null) return false;
             if (!double.TryParse(attribute.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out value)
-                || !Tools.IsFinite(value))
+                || (requireFinite && !Tools.IsFinite(value)))
                 throw new ArgumentException("The serialized distribution setting '" + name + "' is invalid.", nameof(element));
             return true;
         }

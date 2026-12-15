@@ -160,15 +160,27 @@ namespace Numerics.Distributions
         /// Creates a distribution from its serialized representation.
         /// </summary>
         /// <param name="xElement">The element to deserialize.</param>
-        /// <returns>A validated univariate distribution.</returns>
+        /// <returns>The deserialized univariate distribution, with the parameters as stored.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="xElement"/> is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the type or parameter data is missing or malformed.</exception>
         /// <exception cref="NotSupportedException">Thrown when the serialized type requires a user-provided implementation.</exception>
-        /// <remarks>The optional non-parameter settings written by <see cref="UnivariateDistributionBase.ToXElement"/>,
+        /// <remarks>
+        /// <para>
+        /// Stored parameters that do not define a valid distribution, including non-finite values, are restored as
+        /// stored and do not throw: the returned distribution reports them through
+        /// <see cref="UnivariateDistributionBase.ParametersValid"/> and
+        /// <see cref="UnivariateDistributionBase.ValidateParameters(System.Collections.Generic.IList{double}, bool)"/>, as the
+        /// distribution that was written did. Check <see cref="UnivariateDistributionBase.ParametersValid"/> before
+        /// evaluating a deserialized distribution.
+        /// </para>
+        /// <para>
+        /// The optional non-parameter settings written by <see cref="UnivariateDistributionBase.ToXElement"/>,
         /// such as a logarithm base, are restored when present; elements without them keep the family defaults. An element
         /// with the <c>TruncationMin</c> and <c>TruncationMax</c> attributes written by
         /// <see cref="TruncatedDistribution.ToXElement"/> is restored as a <see cref="TruncatedDistribution"/> of the
-        /// described distribution.</remarks>
+        /// described distribution.
+        /// </para>
+        /// </remarks>
         public static UnivariateDistributionBase CreateDistribution(XElement xElement)
         {
             if (xElement == null) throw new ArgumentNullException(nameof(xElement));
@@ -181,10 +193,7 @@ namespace Numerics.Distributions
                 || !double.TryParse(minAttribute.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double min)
                 || !double.TryParse(maxAttribute.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double max))
                 throw new ArgumentException("The serialized truncation bounds are missing or invalid.", nameof(xElement));
-            var truncated = new TruncatedDistribution(distribution, min, max);
-            if (!truncated.ParametersValid)
-                throw new ArgumentException("The serialized truncation bounds do not define a valid distribution.", nameof(xElement));
-            return truncated;
+            return new TruncatedDistribution(distribution, min, max);
         }
 
         /// <summary>
@@ -192,7 +201,7 @@ namespace Numerics.Distributions
         /// </summary>
         /// <param name="xElement">The XElement to deserialize.</param>
         /// <returns>The deserialized distribution.</returns>
-        /// <exception cref="ArgumentException">Thrown when the type or a parameter is missing or invalid.</exception>
+        /// <exception cref="ArgumentException">Thrown when the type is missing or invalid, or a parameter is missing or not a number.</exception>
         private static UnivariateDistributionBase CreateBaseDistribution(XElement xElement)
         {
             var typeAttribute = xElement.Attribute(nameof(UnivariateDistributionBase.Type));
@@ -225,16 +234,13 @@ namespace Numerics.Distributions
             {
                 var parameterAttribute = xElement.Attribute(names[i]);
                 if (parameterAttribute == null
-                    || !double.TryParse(parameterAttribute.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out values[i])
-                    || !Tools.IsFinite(values[i]))
+                    || !double.TryParse(parameterAttribute.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
                     throw new ArgumentException("The serialized distribution parameter '" + names[i] + "' is missing or invalid.", nameof(xElement));
             }
 
-            distribution.ValidateParameters(values, true);
+            // Invalid stored parameters are restored as stored; ParametersValid reports them.
             distribution.SetParameters(values);
             DistributionNumerics.ReadConfigurationAttributes(xElement, distribution);
-            if (!distribution.ParametersValid)
-                throw new ArgumentException("The serialized parameters do not define a valid distribution.", nameof(xElement));
             return distribution;
         }
 

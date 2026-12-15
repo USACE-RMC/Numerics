@@ -315,7 +315,8 @@ namespace Distributions.Univariate
 
         /// <summary>
         /// A truncated distribution keeps its bounds through the XElement round trip, including a base distribution with
-        /// parameters named Min and Max, and inconsistent bounds are rejected.
+        /// parameters named Min and Max; a missing bound is rejected, and inconsistent bounds are restored and reported
+        /// as invalid parameters.
         /// </summary>
         [TestMethod]
         public void Test_TruncatedDistribution_RoundTrip()
@@ -345,7 +346,11 @@ namespace Distributions.Univariate
             Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(oneBound));
             XElement reversed = new TruncatedDistribution(new GammaDistribution(2d, 3d), 0.5d, 10d).ToXElement();
             reversed.SetAttributeValue("TruncationMin", "20");
-            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(reversed));
+            var restoredReversed = (TruncatedDistribution)UnivariateDistributionFactory.CreateDistribution(reversed);
+            Assert.IsFalse(restoredReversed.ParametersValid);
+            Assert.AreEqual(20d, restoredReversed.Min, 0d);
+            Assert.AreEqual(10d, restoredReversed.Max, 0d);
+            Assert.Throws<ArgumentOutOfRangeException>(() => restoredReversed.CDF(5d));
         }
     }
 }
