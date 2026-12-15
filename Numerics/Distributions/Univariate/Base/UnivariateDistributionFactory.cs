@@ -174,6 +174,13 @@ namespace Numerics.Distributions
         /// evaluating a deserialized distribution.
         /// </para>
         /// <para>
+        /// Two stored forms that no distribution writes are not restored as stored. A non-finite value for a
+        /// parameter that cannot hold one, such as a number of trials, is rejected as malformed. A value that the
+        /// parameter's own setter adjusts is restored as the setter holds it: a zero standard deviation of a
+        /// <see cref="Normal"/> becomes the smallest positive scale the distribution accepts, and the distribution
+        /// reports valid parameters, exactly as when the same value is assigned in code.
+        /// </para>
+        /// <para>
         /// The optional non-parameter settings written by <see cref="UnivariateDistributionBase.ToXElement"/>,
         /// such as a logarithm base, are restored when present; elements without them keep the family defaults. An element
         /// with the <c>TruncationMin</c> and <c>TruncationMax</c> attributes written by
@@ -240,6 +247,15 @@ namespace Numerics.Distributions
 
             // Invalid stored parameters are restored as stored; ParametersValid reports them.
             distribution.SetParameters(values);
+
+            // A whole-number parameter cannot hold a non-finite value: it would be kept as a large finite one,
+            // pass the parameter check, and be written back as that number.
+            var held = distribution.GetParameters;
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (!Tools.IsFinite(values[i]) && Tools.IsFinite(held[i]))
+                    throw new ArgumentException("The serialized distribution parameter '" + names[i] + "' is missing or invalid.", nameof(xElement));
+            }
             DistributionNumerics.ReadConfigurationAttributes(xElement, distribution);
             return distribution;
         }

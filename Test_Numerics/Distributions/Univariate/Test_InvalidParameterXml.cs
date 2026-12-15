@@ -629,5 +629,56 @@ namespace Distributions.Univariate
 
             Assert.ThrowsExactly<ArgumentNullException>(() => UnivariateDistributionFactory.CreateDistribution((XElement)null!));
         }
+
+        /// <summary>
+        /// A non-finite value stored for a whole-number parameter is rejected: the parameter cannot hold it, so it
+        /// would be kept as a large finite number that passes the parameter check.
+        /// </summary>
+        [TestMethod]
+        public void Test_NonFiniteWholeNumberParameter_IsRejected()
+        {
+            foreach (string text in new[] { "Infinity", "-Infinity", "NaN" })
+            {
+                XElement trials = new Binomial(0.5, 10).ToXElement();
+                trials.SetAttributeValue(nameof(Binomial.NumberOfTrials), text);
+                Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(trials), "Binomial " + text);
+
+                XElement chiSquared = new ChiSquared(5).ToXElement();
+                chiSquared.SetAttributeValue(nameof(ChiSquared.DegreesOfFreedom), text);
+                Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(chiSquared), "ChiSquared " + text);
+
+                XElement inverseChiSquared = new InverseChiSquared(5, 1d).ToXElement();
+                inverseChiSquared.SetAttributeValue(nameof(InverseChiSquared.DegreesOfFreedom), text);
+                Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(inverseChiSquared), "InverseChiSquared " + text);
+            }
+
+            // A non-finite value for a parameter that can hold one is still restored as stored.
+            XElement mean = new Normal(1d, 2d).ToXElement();
+            mean.SetAttributeValue(nameof(Normal.Mu), "Infinity");
+            var restored = (Normal)UnivariateDistributionFactory.CreateDistribution(mean);
+            Assert.IsTrue(double.IsPositiveInfinity(restored.Mu));
+            Assert.IsFalse(restored.ParametersValid);
+        }
+
+        /// <summary>
+        /// A stored value that the parameter's setter adjusts is restored as the setter holds it: a zero standard
+        /// deviation becomes the smallest positive scale, and the distribution reports valid parameters, as when the
+        /// same value is assigned in code.
+        /// </summary>
+        [TestMethod]
+        public void Test_ZeroStandardDeviation_IsReadAsTheSetterHoldsIt()
+        {
+            var assigned = new Normal(3d, 1d);
+            assigned.SetParameters(new[] { 3d, 0d });
+
+            XElement stored = new Normal(3d, 1d).ToXElement();
+            stored.SetAttributeValue(nameof(Normal.Sigma), "0");
+            var restored = (Normal)UnivariateDistributionFactory.CreateDistribution(stored);
+
+            Assert.AreEqual(assigned.Sigma, restored.Sigma, 0d);
+            Assert.AreEqual(1E-16, restored.Sigma, 0d);
+            Assert.AreEqual(assigned.ParametersValid, restored.ParametersValid);
+            Assert.IsTrue(restored.ParametersValid);
+        }
     }
 }
