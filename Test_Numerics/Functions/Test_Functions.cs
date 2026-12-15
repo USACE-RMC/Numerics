@@ -353,5 +353,27 @@ namespace Functions
             Assert.AreEqual(0.0, floored.Function(-25.0));
         }
 
+        /// <summary>
+        /// A value the curve never reaches is inverted to the end of the range it is nearest, and not to NaN: below zero in the
+        /// forward form, and below ξ in the inverse form.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, 1.5, -1d, 3d)]
+        [DataRow(false, 1.5, 0d, 3d)]
+        [DataRow(false, -1.5, -1d, 1000d)]
+        [DataRow(true, 1.5, 2d, 0d)]
+        [DataRow(true, 1.5, 3d, 0d)]
+        [DataRow(true, -1.5, 2d, 1000d)]
+        public void Test_PowerFunction_InverseOfAValueTheCurveNeverReaches(bool isInverse, double beta, double y, double expected)
+        {
+            var function = new PowerFunction(2d, beta, 3d, 0.2d) { IsInverse = isInverse, Maximum = 1000d };
+            foreach (double confidenceLevel in new[] { -1d, 0.1d, 0.9d })
+            {
+                function.ConfidenceLevel = confidenceLevel;
+                Assert.AreEqual(expected, function.InverseFunction(y), 0d);
+                // A value on the curve still comes back
+                Assert.AreEqual(50d, function.InverseFunction(function.Function(50d)), 1E-9);
+            }
+        }
     }
 }

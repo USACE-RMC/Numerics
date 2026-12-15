@@ -154,7 +154,8 @@ def test_power_function_matches_the_closed_form(inverse: bool) -> None:
         np.testing.assert_allclose(mean, 2.0 * (x - 0.5) ** 1.6, rtol=1e-14)
         np.testing.assert_allclose(quantile, 2.0 * (x - 0.5) ** 1.6 * np.exp(z), rtol=1e-13)
     np.testing.assert_allclose(power.inverse_function(quantile), x, rtol=1e-12)
-    assert power.minimum == 0.5 and power.is_inverse is inverse
+    # In the inverse form the location belongs to the output, so the input starts at zero
+    assert power.minimum == (0.0 if inverse else 0.5) and power.is_inverse is inverse
 
 
 def test_power_function_minimum_is_derived_from_xi() -> None:

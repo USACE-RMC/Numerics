@@ -226,27 +226,30 @@ namespace Numerics.Functions
             if (_parametersValid == false)
                 ValidateParameters(new[] { Alpha, Beta, Xi, Sigma }, true);
 
+            // The curve has no value below zero, or below ξ in the inverse form. A value there is read as that limit,
+            // so the result is the end of the range the curve reaches it at, and not NaN.
+            double logY = Math.Log(Math.Max(0d, IsInverse ? y - Xi : y));
             double x = 0;
             if (IsInverse)
             {
                 if (IsDeterministic == true || ConfidenceLevel < 0 || ConfidenceLevel > 1)
                 {
-                    x = Math.Exp(Math.Log(Alpha) + Beta * Math.Log(y - Xi));
+                    x = Math.Exp(Math.Log(Alpha) + Beta * logY);
                 }
                 else
                 {
-                    x = Math.Exp(Math.Log(Alpha) + Beta * Math.Log(y - Xi) + _normal.InverseCDF(ConfidenceLevel));
+                    x = Math.Exp(Math.Log(Alpha) + Beta * logY + _normal.InverseCDF(ConfidenceLevel));
                 }
             }
             else
             {
                 if (IsDeterministic == true || ConfidenceLevel < 0 || ConfidenceLevel > 1)
                 {
-                    x = Math.Exp((Math.Log(y) - Math.Log(Alpha)) / Beta) + Xi;
+                    x = Math.Exp((logY - Math.Log(Alpha)) / Beta) + Xi;
                 }
                 else
                 {
-                    x = Math.Exp((Math.Log(y) - Math.Log(Alpha) - _normal.InverseCDF(ConfidenceLevel)) / Beta) + Xi;
+                    x = Math.Exp((logY - Math.Log(Alpha) - _normal.InverseCDF(ConfidenceLevel)) / Beta) + Xi;
                 }
             }
             if (x < Minimum) return Minimum;

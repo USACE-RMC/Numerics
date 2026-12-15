@@ -655,7 +655,7 @@ class PowerFunction(UnivariateFunction):
     alpha, beta : float, optional
         Coefficient and exponent; default 1 and 1.5.
     xi : float, optional
-        Location (the lower bound of the support); default 0.
+        Location: the lower bound of the support, or a shift of the output in the inverse form; default 0.
     sigma : float, optional
         Residual standard error in natural-log space; when given the function is stochastic.
     """
@@ -702,7 +702,7 @@ class PowerFunction(UnivariateFunction):
 
     @property
     def xi(self) -> float:
-        """The location (lower bound of the support)."""
+        """The location: the lower bound of the support, or a shift of the output in the inverse form."""
         return float(self.net.Xi)
 
     @xi.setter
