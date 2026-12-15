@@ -311,6 +311,9 @@ namespace Numerics.Distributions
         /// from real-space data, which is more intuitive.
         /// Physical inputs are retained exactly for parameter-vector and XML round trips until a log
         /// parameter changes. The legacy minimum log-scale rule still applies when conversion reaches it.
+        /// Inputs that are not valid are retained in the same way, with <see cref="Mu"/> and <see cref="Sigma"/> set to
+        /// not-a-number and <see cref="UnivariateDistributionBase.ParametersValid"/> false, so a caller can show them and
+        /// correct one of them.
         /// </remarks>
         public void SetParameters(double mean, double standardDeviation)
         {
@@ -318,7 +321,7 @@ namespace Numerics.Distributions
             // Validate parameters
             Mu = parms[0];
             Sigma = parms[1];
-            if (_parametersValid && Sigma == parms[1])
+            if (!_parametersValid || Sigma == parms[1])
             {
                 _physicalMean = mean;
                 _physicalStandardDeviation = standardDeviation;

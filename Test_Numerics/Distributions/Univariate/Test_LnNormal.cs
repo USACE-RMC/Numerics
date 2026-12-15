@@ -173,6 +173,71 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
+        /// Parameters that are not valid are kept as they were given, as by every other distribution, so a caller can
+        /// show them, correct one of them, and store them.
+        /// </summary>
+        /// <param name="mean">The mean.</param>
+        /// <param name="standardDeviation">The standard deviation.</param>
+        [TestMethod()]
+        [DataRow(120d, -1d)]
+        [DataRow(120d, 0d)]
+        [DataRow(-5d, 8d)]
+        [DataRow(0d, 8d)]
+        [DataRow(-5d, -1d)]
+        [DataRow(120d, double.NaN)]
+        [DataRow(double.NaN, 8d)]
+        [DataRow(double.PositiveInfinity, 8d)]
+        [DataRow(120d, double.PositiveInfinity)]
+        public void Test_InvalidParameters_AreKeptAsGiven(double mean, double standardDeviation)
+        {
+            var LN = new LnNormal(120, 8);
+            LN.SetParameters(new[] { mean, standardDeviation });
+
+            // The values are kept, reported as invalid, and not usable
+            Assert.IsFalse(LN.ParametersValid);
+            CollectionAssert.AreEqual(new[] { mean, standardDeviation }, LN.GetParameters);
+            Assert.AreEqual(mean, LN.Mean);
+            Assert.AreEqual(standardDeviation, LN.StandardDeviation);
+            Assert.IsTrue(double.IsNaN(LN.Mu));
+            Assert.IsTrue(double.IsNaN(LN.Sigma));
+            Assert.IsNotNull(LN.ValidateParameters(LN.GetParameters, false));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LN.CDF(100));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LN.InverseCDF(0.5));
+
+            // A copy and a stored distribution keep them too
+            CollectionAssert.AreEqual(LN.GetParameters, LN.Clone().GetParameters);
+            Assert.IsFalse(LN.Clone().ParametersValid);
+            var restored = UnivariateDistributionFactory.CreateDistribution(LN.ToXElement());
+            CollectionAssert.AreEqual(LN.GetParameters, restored.GetParameters);
+            Assert.IsFalse(restored.ParametersValid);
+            Assert.AreEqual(LN.ToXElement().ToString(), restored.ToXElement().ToString());
+        }
+
+        /// <summary>
+        /// Correcting the one value that is not valid gives the distribution those two values define.
+        /// </summary>
+        [TestMethod()]
+        public void Test_InvalidParameters_CorrectingOneValueRestoresTheDistribution()
+        {
+            var LN = new LnNormal(120, 8);
+            LN.SetParameters(new[] { LN.Mean, -1d });
+            LN.SetParameters(new[] { LN.Mean, 8d });
+
+            var expected = new LnNormal(120, 8);
+            Assert.IsTrue(LN.ParametersValid);
+            Assert.AreEqual(expected.Mu, LN.Mu);
+            Assert.AreEqual(expected.Sigma, LN.Sigma);
+            Assert.AreEqual(expected.InverseCDF(0.9), LN.InverseCDF(0.9));
+
+            // A change to a logarithmic parameter replaces the kept values
+            LN.SetParameters(new[] { 120d, -1d });
+            LN.Mu = 2d;
+            LN.Sigma = 0.5d;
+            Assert.IsTrue(LN.ParametersValid);
+            Assert.AreEqual(Math.Exp(2.125d), LN.Mean, 1E-12);
+        }
+
+        /// <summary>
         /// Compare analytical moments against numerical integration.
         /// </summary>
         [TestMethod()]
