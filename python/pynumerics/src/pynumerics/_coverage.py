@@ -898,6 +898,7 @@ COVERAGE: dict[str, Entry] = {
             'PRNGSeed': 'prng_seed',
             'ProbabilityTransform': 'probability_transform',
             'SetParameters': 'set_parameters',
+            'ValidateCorrelationMatrix': 'validate_correlation_matrix',
             'XTransform': 'x_transform',
         },
     ),

@@ -183,6 +183,42 @@ def test_competing_risks_minimum_equals_the_product_of_survivals() -> None:
     assert d.from_xml(risks.to_xml()) == risks
 
 
+def test_competing_risks_correlation_matrix_check_reports_each_rule() -> None:
+    # Arrange
+    risks = d.CompetingRisks([d.Normal(10.0, 2.0), d.Normal(15.0, 3.0), d.Normal(12.0, 1.0)])
+    risks.dependency = "CorrelationMatrix"
+    # Act / Assert: no matrix, a wrong size, and a matrix with no Cholesky factor are each named.
+    assert risks.validate_correlation_matrix().startswith("A correlation-matrix dependency requires a correlation matrix.")
+    risks.correlation_matrix = [[1.0, 0.5], [0.5, 1.0]]
+    assert risks.validate_correlation_matrix().startswith("The correlation matrix dimensions must match")
+    indefinite = np.array([[1.0, 0.9, -0.9], [0.9, 1.0, 0.9], [-0.9, 0.9, 1.0]])
+    risks.correlation_matrix = indefinite
+    assert np.linalg.eigvalsh(indefinite).min() < 0.0
+    assert risks.validate_correlation_matrix().startswith("The correlation matrix must be positive definite.")
+    # A positive definite matrix (NumPy's Cholesky factor exists) passes, and survives the XML round trip.
+    valid = np.array([[1.0, 0.5, 0.2], [0.5, 1.0, 0.3], [0.2, 0.3, 1.0]])
+    np.linalg.cholesky(valid)
+    risks.correlation_matrix = valid
+    assert risks.validate_correlation_matrix() is None
+    restored = d.from_xml(risks.to_xml())
+    assert restored.validate_correlation_matrix() is None
+    np.testing.assert_array_equal(restored.correlation_matrix, valid)
+
+
+def test_from_xml_restores_invalid_parameters_and_rejects_malformed_values() -> None:
+    # Arrange
+    invalid = d.Normal(1.0, 1.0).to_xml().replace('Sigma="1"', 'Sigma="-2"')
+    malformed = d.Binomial(0.5, 10).to_xml().replace('NumberOfTrials="10"', 'NumberOfTrials="Infinity"')
+    assert 'Sigma="-2"' in invalid and 'NumberOfTrials="Infinity"' in malformed
+    # Act
+    restored = d.from_xml(invalid)
+    # Assert
+    assert not restored.parameters_valid
+    assert restored.to_xml() == invalid
+    with pytest.raises(ValueError):
+        d.from_xml(malformed)
+
+
 def test_truncated_distribution_keeps_its_base_and_compares_by_it() -> None:
     # Arrange
     truncated = d.TruncatedDistribution(d.Normal(0.0, 1.0), -1.0, 2.0)

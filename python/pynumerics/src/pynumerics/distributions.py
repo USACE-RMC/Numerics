@@ -3222,6 +3222,23 @@ class CompetingRisks(UnivariateDistribution):
         else:
             super().set_parameters(parameters)
 
+    def validate_correlation_matrix(self) -> str | None:
+        """Return why the correlation matrix cannot serve a correlation-matrix dependency, or None.
+
+        Calls ``ValidateCorrelationMatrix(false)`` and returns the message of the exception Numerics
+        builds, without throwing it. A usable matrix is present, sized to the components, symmetric
+        with a unit diagonal, finite with entries between -1 and 1, and positive definite. The matrix
+        is not a distribution parameter, so ``parameters_valid`` does not report on it, and it is used
+        only when ``dependency`` is ``"CorrelationMatrix"``.
+
+        Returns
+        -------
+        str or None
+            The Numerics message, or None for a usable matrix.
+        """
+        error = self.net.ValidateCorrelationMatrix(False)
+        return None if error is None else str(error.Message)
+
     def create_empirical_cdf(self) -> None:
         """Build the tabulated CDF now rather than on first evaluation (``CreateEmpiricalCDF``)."""
         self.net.CreateEmpiricalCDF()
@@ -3821,12 +3838,14 @@ def from_xml(xml: str) -> UnivariateDistribution:
     Returns
     -------
     UnivariateDistribution
-        The wrapped distribution.
+        The wrapped distribution, with the parameters as stored. Stored parameters that do not define
+        a valid distribution are restored, not rejected: check ``parameters_valid`` before evaluating.
 
     Raises
     ------
     ValueError
-        If the type or a parameter is missing or invalid.
+        If the type is missing or unknown, a parameter is missing or is not a number, or a
+        whole-number parameter is stored as a non-finite value.
     """
     return wrap(_nd().UnivariateDistributionFactory.CreateDistribution(_parse_xml(xml)))
 
