@@ -641,5 +641,38 @@ namespace Data.Interpolation
             Assert.AreEqual(30d, fromLists.BaseInterpolate(4d, 99), 0d);
         }
 
+        /// <summary>
+        /// A search start outside the table is reset by the search. Array-backed and list-backed interpolaters agree
+        /// on the interval found, the search start left behind and the interpolated value.
+        /// </summary>
+        [TestMethod]
+        public void Test_ArrayAndListBackedAreIdentical_SearchStartOutsideTheTable()
+        {
+            var xs = new[] { 1d, 2d, 3d, 5d, 8d };
+            var ys = new[] { 10d, 20d, 30d, 45d, 50d };
+            foreach (var order in new[] { SortOrder.Ascending, SortOrder.Descending })
+            {
+                var ax = (double[])xs.Clone();
+                var ay = (double[])ys.Clone();
+                if (order == SortOrder.Descending) { Array.Reverse(ax); Array.Reverse(ay); }
+                foreach (int start in new[] { -1, ax.Length - 1, ax.Length, ax.Length + 1, 1000 })
+                {
+                    foreach (double q in new[] { 0.5, 1d, 2.5, 4d, 8d, 9d })
+                    {
+                        var fromArrays = new Linear(ax, ay, order) { SearchStart = start };
+                        var fromLists = new Linear(ax.ToList(), ay.ToList(), order) { SearchStart = start };
+                        Assert.AreEqual(fromLists.HuntSearch(q), fromArrays.HuntSearch(q), $"hunt {order} start {start} x = {q}");
+                        Assert.AreEqual(fromLists.SearchStart, fromArrays.SearchStart, $"start after hunt {order} start {start} x = {q}");
+
+                        fromArrays.SearchStart = start;
+                        fromLists.SearchStart = start;
+                        Assert.AreEqual(BitConverter.DoubleToInt64Bits(fromLists.Interpolate(q)), BitConverter.DoubleToInt64Bits(fromArrays.Interpolate(q)),
+                            $"value {order} start {start} x = {q}");
+                        Assert.AreEqual(fromLists.SearchStart, fromArrays.SearchStart, $"start after value {order} start {start} x = {q}");
+                    }
+                }
+            }
+        }
+
     }
 }

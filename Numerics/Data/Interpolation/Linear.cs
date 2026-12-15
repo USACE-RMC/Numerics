@@ -69,6 +69,14 @@ namespace Numerics.Data
         public Transform YTransform { get; set; } = Transform.None;
 
         /// <inheritdoc/>
+        /// <exception cref="IndexOutOfRangeException">
+        /// Thrown when <paramref name="index"/> is not an interval of the table, <paramref name="x"/> lies inside the
+        /// table, no transform is set, and both value lists are arrays.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="index"/> is not an interval of the table and <paramref name="x"/> lies inside
+        /// the table, with a transform set or a value list that is not an array.
+        /// </exception>
         public override double BaseInterpolate(double x, int index)
         {
             if (XTransform == Transform.None && YTransform == Transform.None && XArray is double[] xs && YArray is double[] ys)
