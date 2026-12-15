@@ -188,13 +188,21 @@ def test_competing_risks_correlation_matrix_check_reports_each_rule() -> None:
     risks = d.CompetingRisks([d.Normal(10.0, 2.0), d.Normal(15.0, 3.0), d.Normal(12.0, 1.0)])
     risks.dependency = "CorrelationMatrix"
     # Act / Assert: no matrix, a wrong size, and a matrix with no Cholesky factor are each named.
-    assert risks.validate_correlation_matrix().startswith("A correlation-matrix dependency requires a correlation matrix.")
+    missing = "A correlation-matrix dependency requires a correlation matrix."
+    assert risks.validate_correlation_matrix().startswith(missing)
     risks.correlation_matrix = [[1.0, 0.5], [0.5, 1.0]]
     assert risks.validate_correlation_matrix().startswith("The correlation matrix dimensions must match")
     indefinite = np.array([[1.0, 0.9, -0.9], [0.9, 1.0, 0.9], [-0.9, 0.9, 1.0]])
     risks.correlation_matrix = indefinite
     assert np.linalg.eigvalsh(indefinite).min() < 0.0
     assert risks.validate_correlation_matrix().startswith("The correlation matrix must be positive definite.")
+    # A diagonal other than one, an entry outside [-1, 1] or not finite, and an asymmetric matrix are reported too.
+    for unusable in ([[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                     [[1.0, 1.5, 0.0], [1.5, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                     [[1.0, float("nan"), 0.0], [float("nan"), 1.0, 0.0], [0.0, 0.0, 1.0]],
+                     [[1.0, 0.5, 0.0], [0.4, 1.0, 0.0], [0.0, 0.0, 1.0]]):
+        risks.correlation_matrix = unusable
+        assert risks.validate_correlation_matrix() is not None, unusable
     # A positive definite matrix (NumPy's Cholesky factor exists) passes, and survives the XML round trip.
     valid = np.array([[1.0, 0.5, 0.2], [0.5, 1.0, 0.3], [0.2, 0.3, 1.0]])
     np.linalg.cholesky(valid)
