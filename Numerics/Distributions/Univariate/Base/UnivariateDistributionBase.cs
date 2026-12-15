@@ -986,6 +986,17 @@ namespace Numerics.Distributions
         }
 
         /// <summary>
+        /// Compares two parameter or ordinate values for the equality operators.
+        /// </summary>
+        /// <param name="left">The first value.</param>
+        /// <param name="right">The second value.</param>
+        /// <returns>True when the values differ by no more than the machine epsilon, are both not a number, or are the same infinity.</returns>
+        private static bool AreSameValue(double left, double right)
+        {
+            return left.Equals(right) || Math.Abs(left - right) <= Tools.DoubleMachineEpsilon;
+        }
+
+        /// <summary>
         /// The equality operator to allow comparison of continuous distribution parameters. If distributions are equal the operator will return true, otherwise false.
         /// </summary>
         /// <param name="left">Continuous distribution on the left side of the operator.</param>
@@ -1023,7 +1034,7 @@ namespace Numerics.Distributions
                     return false;
                 for (int i = 0; i < leftValues.Count; i++)
                 {
-                    if (Math.Abs(leftValues[i] - rightValues[i]) > Tools.DoubleMachineEpsilon)
+                    if (!AreSameValue(leftValues[i], rightValues[i]))
                         return false;
                 }
                 // Check P values for equality, no need to test count since it was tested with X values
@@ -1031,7 +1042,7 @@ namespace Numerics.Distributions
                 rightValues = rightTyped.ProbabilityValues;
                 for (int i = 0; i < leftValues.Count; i++)
                 {
-                    if (Math.Abs(leftValues[i] - rightValues[i]) > Tools.DoubleMachineEpsilon)
+                    if (!AreSameValue(leftValues[i], rightValues[i]))
                         return false;
                 }
             }
@@ -1045,7 +1056,7 @@ namespace Numerics.Distributions
                 var rightParams = right.GetParameters;
                 for (int i = 0; i < leftParams.Count(); i++)
                 {
-                    if (Math.Abs(leftParams[i] - rightParams[i]) > Tools.DoubleMachineEpsilon)
+                    if (!AreSameValue(leftParams[i], rightParams[i]))
                         return false;
                 }
             }
