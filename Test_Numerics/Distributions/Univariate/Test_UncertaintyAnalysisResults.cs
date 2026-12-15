@@ -173,5 +173,19 @@ namespace Distributions.Univariate
             CollectionAssert.AreEqual(new[] { 1.5, 2.5 }, results.MeanCurve);
             Assert.AreEqual(3d, results.ConfidenceIntervals![1, 1], 0d);
         }
+
+        /// <summary>
+        /// A parent distribution stored with invalid parameters is restored as stored and reports them.
+        /// </summary>
+        [TestMethod]
+        public void FromXElement_InvalidParentParameters_AreRestoredAsStored()
+        {
+            var xml = XElement.Parse("<UncertaintyAnalysisResults><Distribution Type=\"Normal\" Mu=\"1\" Sigma=\"-2\" /></UncertaintyAnalysisResults>");
+            var results = UncertaintyAnalysisResults.FromXElement(xml);
+            var parent = (Normal)results.ParentDistribution!;
+            Assert.AreEqual(1d, parent.Mu, 0d);
+            Assert.AreEqual(-2d, parent.Sigma, 0d);
+            Assert.IsFalse(parent.ParametersValid);
+        }
     }
 }

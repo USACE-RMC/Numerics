@@ -214,5 +214,32 @@ namespace Distributions.BivariateCopulas
             Assert.Throws<ArgumentException>(() => CopulaFactory.CreateCopula(element, true));
             Assert.IsNull(CopulaFactory.CreateCopula(element, false).MarginalDistributionX);
         }
+
+        /// <summary>
+        /// Verifies that a marginal stored with invalid parameters is restored as stored and reports them, while an
+        /// invalid copula parameter is still rejected.
+        /// </summary>
+        [TestMethod]
+        public void Test_CreateCopula_InvalidMarginalParameters_AreRestoredAsStored()
+        {
+            var copula = new NormalCopula(0.5)
+            {
+                MarginalDistributionX = new Normal(1d, -2d),
+                MarginalDistributionY = new Normal(0d, 1d)
+            };
+            var element = copula.ToXElement(true);
+
+            var restored = CopulaFactory.CreateCopula(element, true);
+            Assert.IsTrue(restored.ParametersValid);
+            var x = (Normal)restored.MarginalDistributionX!;
+            Assert.AreEqual(1d, x.Mu, 0d);
+            Assert.AreEqual(-2d, x.Sigma, 0d);
+            Assert.IsFalse(x.ParametersValid);
+            Assert.IsTrue(restored.MarginalDistributionY!.ParametersValid);
+            Assert.IsTrue(XNode.DeepEquals(element, restored.ToXElement(true)));
+
+            element.SetAttributeValue("Parameters", "2");
+            Assert.Throws<ArgumentException>(() => CopulaFactory.CreateCopula(element, true));
+        }
     }
 }

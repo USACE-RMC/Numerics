@@ -254,6 +254,12 @@ namespace Numerics.Distributions
         /// Returns the class from an XElement. 
         /// </summary>
         /// <param name="xElement">XElement to deserialize.</param>
+        /// <remarks>
+        /// The parent distribution is rebuilt through
+        /// <see cref="UnivariateDistributionFactory.CreateDistribution(XElement)"/>, which restores stored parameters
+        /// that do not define a valid distribution as stored. Check
+        /// <see cref="UnivariateDistributionBase.ParametersValid"/> on it before evaluating it.
+        /// </remarks>
         public static UncertaintyAnalysisResults FromXElement(XElement xElement)
         {
             var ua = new UncertaintyAnalysisResults();

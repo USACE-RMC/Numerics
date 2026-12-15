@@ -106,13 +106,16 @@ namespace Numerics.Distributions.Copulas
         /// <see cref="BivariateCopula.ToXElement(bool)"/>.</param>
         /// <param name="includeMarginals">True to restore the marginal distributions stored in the
         /// "MarginalDistributionX" and "MarginalDistributionY" child elements.</param>
-        /// <returns>A validated bivariate copula. A marginal is attached only when
+        /// <returns>A bivariate copula whose own parameters are valid. A marginal is attached only when
         /// <paramref name="includeMarginals"/> is true and its child element is present.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="xElement"/> is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the type, parameter or marginal data is missing or malformed.</exception>
         /// <exception cref="NotSupportedException">Thrown when a marginal type requires a user-provided implementation.</exception>
         /// <remarks>
-        /// Each marginal is rebuilt through <see cref="UnivariateDistributionFactory.CreateDistribution(XElement)"/>.
+        /// Each marginal is rebuilt through <see cref="UnivariateDistributionFactory.CreateDistribution(XElement)"/>,
+        /// which restores stored parameters that do not define a valid distribution as stored. The copula's own
+        /// parameters are checked here; a marginal's are not. Check
+        /// <see cref="UnivariateDistributionBase.ParametersValid"/> on each marginal before evaluating it.
         /// </remarks>
         public static BivariateCopula CreateCopula(XElement xElement, bool includeMarginals)
         {
