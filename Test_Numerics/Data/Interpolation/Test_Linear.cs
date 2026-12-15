@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Numerics.Data;
@@ -555,6 +556,89 @@ namespace Data.Interpolation
                     Assert.AreEqual(BitConverter.DoubleToInt64Bits(b), BitConverter.DoubleToInt64Bits(a), $"x = {q:R}");
                 }
             }
+        }
+
+        /// <summary>
+        /// Array-backed and list-backed interpolaters agree bit for bit under every transform pair, for the spline
+        /// and polynomial interpolaters, on a two-point table, and for queries that are not finite.
+        /// </summary>
+        [TestMethod]
+        public void Test_ArrayAndListBackedAreIdentical_TransformsAndOtherInterpolaters()
+        {
+            var random = new Random(6789);
+            var transforms = new[] { Transform.None, Transform.Logarithmic, Transform.NormalZ };
+            foreach (int count in new[] { 2, 3, 64 })
+            {
+                // Values strictly inside (0, 1) are valid under every transform.
+                var xs = new double[count];
+                var ys = new double[count];
+                for (int i = 0; i < count; i++)
+                {
+                    xs[i] = (i + 0.25 + 0.5 * random.NextDouble()) / count;
+                    ys[i] = (i + 0.25 + 0.5 * random.NextDouble()) / count;
+                }
+                var queries = new List<double> { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 0d, 1d, -1d, 2d };
+                queries.AddRange(xs);
+                for (int k = 0; k < 500; k++) queries.Add(-0.1 + 1.2 * random.NextDouble());
+
+                foreach (var order in new[] { SortOrder.Ascending, SortOrder.Descending })
+                {
+                    var ax = (double[])xs.Clone();
+                    var ay = (double[])ys.Clone();
+                    if (order == SortOrder.Descending) { Array.Reverse(ax); Array.Reverse(ay); }
+
+                    foreach (var xTransform in transforms)
+                    {
+                        foreach (var yTransform in transforms)
+                        {
+                            var fromArrays = new Linear(ax, ay, order) { XTransform = xTransform, YTransform = yTransform };
+                            var fromLists = new Linear(ax.ToList(), ay.ToList(), order) { XTransform = xTransform, YTransform = yTransform };
+                            foreach (double q in queries)
+                            {
+                                Assert.AreEqual(BitConverter.DoubleToInt64Bits(fromLists.Interpolate(q)), BitConverter.DoubleToInt64Bits(fromArrays.Interpolate(q)),
+                                    $"Linear {count} {order} {xTransform}/{yTransform} x = {q:R}");
+                                Assert.AreEqual(fromLists.SearchStart, fromArrays.SearchStart, $"search start after x = {q:R}");
+                            }
+                        }
+                    }
+
+                    if (count < 3) continue;
+                    var splineArrays = new CubicSpline(ax, ay, order);
+                    var splineLists = new CubicSpline(ax.ToList(), ay.ToList(), order);
+                    var polynomialArrays = new Polynomial(2, ax, ay, order);
+                    var polynomialLists = new Polynomial(2, ax.ToList(), ay.ToList(), order);
+                    foreach (double q in queries)
+                    {
+                        if (double.IsNaN(q) || double.IsInfinity(q)) continue;
+                        Assert.AreEqual(BitConverter.DoubleToInt64Bits(splineLists.Interpolate(q)), BitConverter.DoubleToInt64Bits(splineArrays.Interpolate(q)),
+                            $"CubicSpline {count} {order} x = {q:R}");
+                        Assert.AreEqual(BitConverter.DoubleToInt64Bits(polynomialLists.Interpolate(q)), BitConverter.DoubleToInt64Bits(polynomialArrays.Interpolate(q)),
+                            $"Polynomial {count} {order} x = {q:R}");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// An interval index outside the table is an error. Values held in arrays are read directly, so the error
+        /// is the array's own; values held in another list raise the list's.
+        /// </summary>
+        [TestMethod]
+        public void Test_BaseInterpolate_IndexOutsideTheTable_Throws()
+        {
+            var xs = new[] { 1d, 2d, 3d };
+            var ys = new[] { 10d, 20d, 30d };
+            var fromArrays = new Linear(xs, ys);
+            var fromLists = new Linear(xs.ToList(), ys.ToList());
+
+            Assert.ThrowsExactly<IndexOutOfRangeException>(() => fromArrays.BaseInterpolate(1.5, 2));
+            Assert.ThrowsExactly<IndexOutOfRangeException>(() => fromArrays.BaseInterpolate(1.5, -1));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => fromLists.BaseInterpolate(1.5, 2));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => fromLists.BaseInterpolate(1.5, -1));
+
+            // A value at or beyond an end of the table returns the end ordinate whatever the index.
+            Assert.AreEqual(10d, fromArrays.BaseInterpolate(0d, 99), 0d);
+            Assert.AreEqual(30d, fromLists.BaseInterpolate(4d, 99), 0d);
         }
 
     }

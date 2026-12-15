@@ -400,5 +400,53 @@ namespace Data.Interpolation
             Assert.Throws<ArgumentNullException>(() => bilinear.Interpolate(new double[] { 1 }, null!));
         }
 
+        /// <summary>
+        /// Inside the table, the interpolated value equals the bilinear formula applied to the four knots found by a
+        /// search over the same values held in lists, bit for bit, in both sort orders.
+        /// </summary>
+        [TestMethod]
+        public void Test_KnotsMatchAListBackedSearch()
+        {
+            var random = new Random(2468);
+            var x1 = new double[9];
+            var x2 = new double[7];
+            for (int i = 0; i < x1.Length; i++) x1[i] = i + 0.25 + 0.5 * random.NextDouble();
+            for (int j = 0; j < x2.Length; j++) x2[j] = 10d * j + 2.5 + 5d * random.NextDouble();
+            var y = new double[x1.Length, x2.Length];
+            for (int i = 0; i < x1.Length; i++)
+                for (int j = 0; j < x2.Length; j++)
+                    y[i, j] = 100d * random.NextDouble();
+
+            foreach (var order in new[] { SortOrder.Ascending, SortOrder.Descending })
+            {
+                var a1 = (double[])x1.Clone();
+                var a2 = (double[])x2.Clone();
+                var ay = (double[,])y.Clone();
+                if (order == SortOrder.Descending)
+                {
+                    Array.Reverse(a1);
+                    Array.Reverse(a2);
+                    for (int i = 0; i < x1.Length; i++)
+                        for (int j = 0; j < x2.Length; j++)
+                            ay[i, j] = y[x1.Length - 1 - i, x2.Length - 1 - j];
+                }
+                var bilinear = new Bilinear(a1, a2, ay, order);
+                var search1 = new Linear(new System.Collections.Generic.List<double>(a1), new System.Collections.Generic.List<double>(a1), order);
+                var search2 = new Linear(new System.Collections.Generic.List<double>(a2), new System.Collections.Generic.List<double>(a2), order);
+
+                for (int k = 0; k < 2000; k++)
+                {
+                    double q1 = x1[0] + random.NextDouble() * (x1[x1.Length - 1] - x1[0]);
+                    double q2 = x2[0] + random.NextDouble() * (x2[x2.Length - 1] - x2[0]);
+                    int i = search1.Search(q1);
+                    int j = search2.Search(q2);
+                    double t = (q1 - a1[i]) / (a1[i + 1] - a1[i]);
+                    double u = (q2 - a2[j]) / (a2[j + 1] - a2[j]);
+                    double expected = (1d - t) * (1d - u) * ay[i, j] + t * (1d - u) * ay[i + 1, j] + t * u * ay[i + 1, j + 1] + (1d - t) * u * ay[i, j + 1];
+                    Assert.AreEqual(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(bilinear.Interpolate(q1, q2)), $"{order} ({q1:R}, {q2:R})");
+                }
+            }
+        }
+
 }
     }

@@ -121,7 +121,14 @@ namespace Numerics.Data
             protected set { _yValues = value; YArray = value as double[]; }
         }
 
+        /// <summary>
+        /// The x-values as given, an array or any other list.
+        /// </summary>
         private IList<double> _xValues = null!;
+
+        /// <summary>
+        /// The y-values as given, an array or any other list.
+        /// </summary>
         private IList<double> _yValues = null!;
 
         /// <summary>
@@ -148,6 +155,12 @@ namespace Numerics.Data
         /// </summary>
         /// <param name="x">The value to interpolate.</param>
         /// <param name="index">The zero-based index of the lower bound of the interpolation interval.</param>
+        /// <exception cref="IndexOutOfRangeException">
+        /// Thrown when <paramref name="index"/> is not an interval of the table and the values are held in arrays.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="index"/> is not an interval of the table and the values are held in another list.
+        /// </exception>
         public abstract double BaseInterpolate(double x, int index);
 
         /// <summary>
