@@ -9,13 +9,13 @@ and ``NUMERICS_BUILD_COMMAND`` are written only for a wheel built from a local `
 (``build_wheel.py --dll``, as in the pull request check); they are empty in a published wheel.
 """
 
-__version__ = "2.3.0"
+__version__ = "2.3.1"
 """The distribution version; it equals the RMC.Numerics version of the bundled assembly (PEP 440 form)."""
 
-NUMERICS_VERSION = "2.3.0"
+NUMERICS_VERSION = "2.3.1"
 """The RMC.Numerics version of the bundled ``Numerics.dll`` (a NuGet package version, or the local build's)."""
 
-NUMERICS_ASSEMBLY_VERSION = "2.3.0.0"
+NUMERICS_ASSEMBLY_VERSION = "2.3.1.0"
 """The assembly version recorded in the bundled ``Numerics.dll``."""
 
 NUMERICS_SHA256 = ""
