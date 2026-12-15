@@ -84,7 +84,7 @@ UnivariateFunctionType kind = UnivariateFunctionFactory.GetFunctionType(restored
 ```
 
 `ConfidenceLevel` is runtime sampling state and never serializes; `PowerFunction.Minimum`
-derives from ξ and never serializes. The serialization surface lives on the concrete classes
+derives from ξ (it is zero in the inverse form, where ξ belongs to the output) and never serializes. The serialization surface lives on the concrete classes
 (not the interface) so external `IUnivariateFunction` implementations remain source-compatible.
 
 ## Posterior ensembles

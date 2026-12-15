@@ -125,9 +125,13 @@ namespace Numerics.Functions
         public bool ParametersValid => _parametersValid;
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The input is x - ξ in the forward form, so its lower limit is ξ. In the inverse form the location belongs to
+        /// the output, y = (x / α)^(1 / β) + ξ, and the lower limit of the input is zero.
+        /// </remarks>
         public double Minimum
         {
-            get { return Xi; }
+            get { return IsInverse ? 0d : Xi; }
             set { throw new NotSupportedException("Minimum is derived from Xi and cannot be set directly."); }
         }
 
@@ -184,8 +188,8 @@ namespace Numerics.Functions
                 ValidateParameters(new[] { Alpha, Beta,  Xi, Sigma }, true);
 
             // Check support
-            if (x <= Xi)
-                x = Xi + Tools.DoubleMachineEpsilon;
+            if (x <= Minimum)
+                x = Minimum + Tools.DoubleMachineEpsilon;
             else if (x >= Maximum)
                 x = Maximum;
 
@@ -253,7 +257,7 @@ namespace Numerics.Functions
         /// <summary>
         /// Serializes the function's configuration to an XElement: the parameters α, β, ξ, and σ,
         /// the deterministic and inverse flags, and the upper support bound.
-        /// <see cref="Minimum"/> is derived from ξ and <see cref="ConfidenceLevel"/> is runtime
+        /// <see cref="Minimum"/> is derived from ξ and the inverse flag, and <see cref="ConfidenceLevel"/> is runtime
         /// sampling state; neither is serialized.
         /// </summary>
         /// <returns>An XElement representation of the power function.</returns>

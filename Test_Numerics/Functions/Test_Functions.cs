@@ -188,6 +188,54 @@ namespace Functions
         }
 
         /// <summary>
+        /// The inverse form with a location: a rating curve, flow = 20 (stage - 480)^1.6, solved for the stage. The
+        /// location belongs to the stage, so a flow below 480 is not limited by it.
+        /// </summary>
+        /// <param name="flow">The flow.</param>
+        /// <param name="stage">The stage, worked by hand as 480 + (flow / 20)^(1 / 1.6).</param>
+        [TestMethod]
+        [DataRow(10d, 480.6484197773)]
+        [DataRow(100d, 482.7343635285)]
+        [DataRow(479d, 487.2789032793)]
+        [DataRow(481d, 487.2978834871)]
+        [DataRow(5000d, 511.5291676224)]
+        public void Test_InversePower_Function_WithALocation(double flow, double stage)
+        {
+            Assert.AreEqual(stage, 480d + Math.Pow(flow / 20d, 1d / 1.6d), 1E-7, "The expected value itself.");
+
+            var inverse = new PowerFunction(20, 1.6, 480) { IsInverse = true, Maximum = 1E6 };
+            var forward = new PowerFunction(20, 1.6, 480) { Maximum = 1E6 };
+            Assert.AreEqual(stage, inverse.Function(flow), 1E-7);
+            Assert.AreEqual(flow, forward.Function(inverse.Function(flow)), 1E-6 * flow);
+            Assert.AreEqual(flow, inverse.InverseFunction(inverse.Function(flow)), 1E-6 * flow);
+
+            // The same with a residual at the 75th percentile: ln(flow) is shifted by -0.1 z
+            var uncertain = new PowerFunction(20, 1.6, 480, 0.1) { IsInverse = true, Maximum = 1E6, ConfidenceLevel = 0.75 };
+            double shifted = 480d + Math.Pow(flow * Math.Exp(-0.1 * 0.674489750196082) / 20d, 1d / 1.6d);
+            Assert.AreEqual(shifted, uncertain.Function(flow), 1E-7);
+            Assert.AreEqual(flow, uncertain.InverseFunction(uncertain.Function(flow)), 1E-6 * flow);
+        }
+
+        /// <summary>
+        /// The lower limit of the input is the location in the forward form and zero in the inverse form. An input at or
+        /// below it gives the value at the limit.
+        /// </summary>
+        [TestMethod]
+        public void Test_Power_Function_LowerLimit()
+        {
+            var function = new PowerFunction(20, 1.6, 480);
+            Assert.AreEqual(480d, function.Minimum);
+            Assert.AreEqual(0d, function.Function(400), 1E-12);
+            Assert.AreEqual(0d, function.Function(480), 1E-12);
+
+            function.IsInverse = true;
+            Assert.AreEqual(0d, function.Minimum);
+            Assert.AreEqual(480d, function.Function(0), 1E-6);
+            Assert.AreEqual(480d, function.Function(-5), 1E-6);
+            Assert.ThrowsExactly<NotSupportedException>(() => function.Minimum = 1d);
+        }
+
+        /// <summary>
         /// Test the tabular function
         /// </summary>
         [TestMethod]
