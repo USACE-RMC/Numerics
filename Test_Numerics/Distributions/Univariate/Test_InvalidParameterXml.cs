@@ -4,6 +4,7 @@ using System.Linq;
 using System.Xml.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Numerics.Data;
+using Numerics.Data.Statistics;
 using Numerics.Distributions;
 
 namespace Distributions.Univariate
@@ -470,8 +471,7 @@ namespace Distributions.Univariate
 
         /// <summary>
         /// A competing-risks distribution with invalid component parameters or no components is read back as stored
-        /// and reports the error, through the flattened parameters and through nested component elements; a populated
-        /// correlation matrix that is invalid is still rejected.
+        /// and reports the error, through the flattened parameters and through nested component elements.
         /// </summary>
         [TestMethod]
         public void Test_CompetingRisks_InvalidState_RoundTrip()
@@ -501,13 +501,107 @@ namespace Distributions.Univariate
             XElement notANumber = valid.ToXElement();
             notANumber.SetAttributeValue("Parameters", "10|abc|15|3");
             Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(notANumber));
+        }
 
-            var invalidMatrix = new CompetingRisks(new UnivariateDistributionBase[] { new Normal(10d, 2d), new Normal(15d, 3d) })
+        /// <summary>
+        /// A competing-risks distribution whose stored correlation matrix is not a valid correlation matrix is read
+        /// back with the matrix as stored. The matrix check reports the error, evaluation under a
+        /// correlation-matrix dependency throws the same error, and evaluation under another dependency does not
+        /// use the matrix.
+        /// </summary>
+        [TestMethod]
+        public void Test_CompetingRisks_InvalidCorrelationMatrix_RoundTrip()
+        {
+            var cases = new (string Label, double[,] Matrix, string Message)[]
             {
-                Dependency = Numerics.Data.Statistics.Probability.DependencyType.CorrelationMatrix,
-                CorrelationMatrix = new[,] { { 1d, 1.2 }, { 1.2, 1d } }
+                ("entry above one", new[,] { { 1d, 1.2 }, { 1.2, 1d } }, "The correlation matrix must contain finite values between -1 and 1."),
+                ("entry not a number", new[,] { { 1d, double.NaN }, { double.NaN, 1d } }, "The correlation matrix must contain finite values between -1 and 1."),
+                ("infinite entry", new[,] { { 1d, double.PositiveInfinity }, { double.PositiveInfinity, 1d } }, "The correlation matrix must contain finite values between -1 and 1."),
+                ("diagonal not one", new[,] { { 0.9, 0.5 }, { 0.5, 1d } }, "The correlation matrix must have unit diagonal entries."),
+                ("not symmetric", new[,] { { 1d, 0.5 }, { 0.4, 1d } }, "The correlation matrix must be symmetric."),
             };
-            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(invalidMatrix.ToXElement()));
+            foreach (var (label, matrix, message) in cases)
+            {
+                var distribution = new CompetingRisks(new UnivariateDistributionBase[] { new Normal(10d, 2d), new Normal(15d, 3d) })
+                {
+                    Dependency = Probability.DependencyType.CorrelationMatrix,
+                    CorrelationMatrix = matrix
+                };
+
+                var restored = (CompetingRisks)AssertRoundTrip(distribution, label);
+
+                Assert.IsTrue(restored.ParametersValid, label);
+                Assert.AreEqual(Probability.DependencyType.CorrelationMatrix, restored.Dependency, label);
+                for (int i = 0; i < 2; i++)
+                    for (int j = 0; j < 2; j++)
+                        Assert.AreEqual(BitConverter.DoubleToInt64Bits(matrix[i, j]), BitConverter.DoubleToInt64Bits(restored.CorrelationMatrix[i, j]), label);
+
+                var error = restored.ValidateCorrelationMatrix(false);
+                Assert.IsNotNull(error, label);
+                StringAssert.StartsWith(error.Message, message, label);
+                StringAssert.StartsWith(Assert.ThrowsExactly<ArgumentException>(() => restored.ValidateCorrelationMatrix(true)).Message, message, label);
+                StringAssert.StartsWith(Assert.ThrowsExactly<ArgumentException>(() => restored.CDF(12d)).Message, message, label);
+
+                // Under another dependency the matrix is not used.
+                restored.Dependency = Probability.DependencyType.Independent;
+                var independent = new CompetingRisks(new UnivariateDistributionBase[] { new Normal(10d, 2d), new Normal(15d, 3d) });
+                Assert.AreEqual(BitConverter.DoubleToInt64Bits(independent.CDF(12d)), BitConverter.DoubleToInt64Bits(restored.CDF(12d)), label);
+            }
+        }
+
+        /// <summary>
+        /// The matrix check accepts a valid matrix, reports a missing one and one of the wrong size, and a matrix
+        /// that is not positive definite, which was always read back, is reported too.
+        /// </summary>
+        [TestMethod]
+        public void Test_CompetingRisks_ValidateCorrelationMatrix()
+        {
+            var components = new UnivariateDistributionBase[] { new Normal(10d, 2d), new Normal(15d, 3d), new Normal(12d, 1d) };
+            var distribution = new CompetingRisks(components) { Dependency = Probability.DependencyType.CorrelationMatrix };
+
+            StringAssert.StartsWith(distribution.ValidateCorrelationMatrix(false)!.Message, "A correlation-matrix dependency requires a correlation matrix.");
+
+            distribution.CorrelationMatrix = new[,] { { 1d, 0.5 }, { 0.5, 1d } };
+            StringAssert.StartsWith(distribution.ValidateCorrelationMatrix(false)!.Message, "The correlation matrix dimensions must match the number of distributions.");
+
+            distribution.CorrelationMatrix = new[,] { { 1d, 0.9, -0.9 }, { 0.9, 1d, 0.9 }, { -0.9, 0.9, 1d } };
+            StringAssert.StartsWith(distribution.ValidateCorrelationMatrix(false)!.Message, "The correlation matrix must be positive definite.");
+            var restored = (CompetingRisks)AssertRoundTrip(distribution, "not positive definite");
+            StringAssert.StartsWith(restored.ValidateCorrelationMatrix(false)!.Message, "The correlation matrix must be positive definite.");
+
+            distribution.CorrelationMatrix = new[,] { { 1d, 0.5, 0.2 }, { 0.5, 1d, 0.3 }, { 0.2, 0.3, 1d } };
+            Assert.IsNull(distribution.ValidateCorrelationMatrix(false));
+            Assert.IsNull(distribution.ValidateCorrelationMatrix(true));
+            Assert.IsNull(((CompetingRisks)AssertRoundTrip(distribution, "valid matrix")).ValidateCorrelationMatrix(false));
+        }
+
+        /// <summary>
+        /// A stored correlation matrix that is not a component-sized table of numbers is still rejected.
+        /// </summary>
+        [TestMethod]
+        public void Test_CompetingRisks_MalformedCorrelationMatrix_IsStillRejected()
+        {
+            var distribution = new CompetingRisks(new UnivariateDistributionBase[] { new Normal(10d, 2d), new Normal(15d, 3d) })
+            {
+                Dependency = Probability.DependencyType.CorrelationMatrix,
+                CorrelationMatrix = new[,] { { 1d, 0.5 }, { 0.5, 1d } }
+            };
+
+            XElement missingRow = distribution.ToXElement();
+            missingRow.Element(nameof(CompetingRisks.CorrelationMatrix))!.Elements().Last().Remove();
+            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(missingRow));
+
+            XElement shortRow = distribution.ToXElement();
+            shortRow.Element(nameof(CompetingRisks.CorrelationMatrix))!.Elements().First().Value = "1";
+            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(shortRow));
+
+            XElement notANumber = distribution.ToXElement();
+            notANumber.Element(nameof(CompetingRisks.CorrelationMatrix))!.Elements().First().Value = "1|abc";
+            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(notANumber));
+
+            XElement otherContent = distribution.ToXElement();
+            otherContent.Element(nameof(CompetingRisks.CorrelationMatrix))!.Add(new XElement("Other"));
+            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(otherContent));
         }
 
         /// <summary>

@@ -1188,32 +1188,52 @@ namespace Numerics.Distributions
         }
 
         /// <summary>
-        /// Validates the user-supplied correlation matrix used by the Gaussian copula.
+        /// Checks the correlation matrix against the rule a correlation-matrix dependency is evaluated under:
+        /// present, sized to the component distributions, unit diagonal, finite entries between -1 and 1,
+        /// symmetric, and positive definite.
         /// </summary>
+        /// <param name="throwException">True to throw the error; false to return it.</param>
+        /// <returns><see langword="null"/> when the matrix is valid; otherwise the error.</returns>
         /// <exception cref="ArgumentException">
-        /// Thrown when the matrix is missing, has the wrong dimensions, contains invalid
-        /// entries, is not symmetric with unit diagonal, or is not positive definite.
+        /// Thrown when <paramref name="throwException"/> is true and the matrix is invalid.
         /// </exception>
-        private void ValidateCorrelationMatrix()
+        /// <remarks>
+        /// The matrix is not a distribution parameter, so <see cref="UnivariateDistributionBase.ParametersValid"/>
+        /// does not report on it, and the setter of <see cref="CorrelationMatrix"/> accepts any matrix. Evaluation
+        /// under <see cref="Probability.DependencyType.CorrelationMatrix"/> applies this rule and throws its error.
+        /// The matrix is not used under any other dependency.
+        /// </remarks>
+        public ArgumentException? ValidateCorrelationMatrix(bool throwException)
+        {
+            ArgumentException? error = CorrelationMatrixError();
+            if (throwException && error != null) throw error;
+            return error;
+        }
+
+        /// <summary>
+        /// Finds the first reason the correlation matrix cannot be used by the Gaussian copula.
+        /// </summary>
+        /// <returns><see langword="null"/> when the matrix is valid; otherwise the error.</returns>
+        private ArgumentException? CorrelationMatrixError()
         {
             int dimension = Distributions.Count;
             if (CorrelationMatrix == null)
-                throw new ArgumentException("A correlation-matrix dependency requires a correlation matrix.", nameof(CorrelationMatrix));
+                return new ArgumentException("A correlation-matrix dependency requires a correlation matrix.", nameof(CorrelationMatrix));
             if (CorrelationMatrix.GetLength(0) != dimension || CorrelationMatrix.GetLength(1) != dimension)
-                throw new ArgumentException("The correlation matrix dimensions must match the number of distributions.", nameof(CorrelationMatrix));
+                return new ArgumentException("The correlation matrix dimensions must match the number of distributions.", nameof(CorrelationMatrix));
 
             for (int i = 0; i < dimension; i++)
             {
                 if (Math.Abs(CorrelationMatrix[i, i] - 1d) > 1E-12)
-                    throw new ArgumentException("The correlation matrix must have unit diagonal entries.", nameof(CorrelationMatrix));
+                    return new ArgumentException("The correlation matrix must have unit diagonal entries.", nameof(CorrelationMatrix));
 
                 for (int j = 0; j < dimension; j++)
                 {
                     double value = CorrelationMatrix[i, j];
                     if (!Tools.IsFinite(value) || value < -1d || value > 1d)
-                        throw new ArgumentException("The correlation matrix must contain finite values between -1 and 1.", nameof(CorrelationMatrix));
+                        return new ArgumentException("The correlation matrix must contain finite values between -1 and 1.", nameof(CorrelationMatrix));
                     if (j > i && Math.Abs(value - CorrelationMatrix[j, i]) > 1E-12)
-                        throw new ArgumentException("The correlation matrix must be symmetric.", nameof(CorrelationMatrix));
+                        return new ArgumentException("The correlation matrix must be symmetric.", nameof(CorrelationMatrix));
                 }
             }
 
@@ -1221,16 +1241,18 @@ namespace Numerics.Distributions
             {
                 var cholesky = new CholeskyDecomposition(new Matrix(CorrelationMatrix));
                 if (!cholesky.IsPositiveDefinite)
-                    throw new ArgumentException("The correlation matrix must be positive definite.", nameof(CorrelationMatrix));
+                    return new ArgumentException("The correlation matrix must be positive definite.", nameof(CorrelationMatrix));
             }
-            catch (ArgumentException)
+            catch (ArgumentException exception)
             {
-                throw;
+                // The decomposition's own argument error is reported as it is.
+                return exception;
             }
             catch (Exception exception)
             {
-                throw new ArgumentException("The correlation matrix must be positive definite.", nameof(CorrelationMatrix), exception);
+                return new ArgumentException("The correlation matrix must be positive definite.", nameof(CorrelationMatrix), exception);
             }
+            return null;
         }
 
         /// <summary>
@@ -1253,7 +1275,7 @@ namespace Numerics.Distributions
             }
             else
             {
-                ValidateCorrelationMatrix();
+                ValidateCorrelationMatrix(true);
                 for (int i = 0; i < D; i++)
                 {
                     mu[i] = 0d;
@@ -1511,11 +1533,14 @@ namespace Numerics.Distributions
         /// <remarks>
         /// Stored component parameters that do not define valid distributions, including non-finite values and an empty
         /// component list, are restored as stored and do not throw: the returned distribution reports them through
-        /// <see cref="UnivariateDistributionBase.ParametersValid"/>. A populated correlation matrix must still be valid.
+        /// <see cref="UnivariateDistributionBase.ParametersValid"/>. A stored correlation matrix is restored as stored
+        /// as well when it is a component-sized square table of numbers, whether or not it is a valid correlation
+        /// matrix; <see cref="ValidateCorrelationMatrix(bool)"/> reports on it. A matrix of another size, with
+        /// unsupported content, or with an entry that is not a number is rejected.
         /// Deserialization preserves the saved dependency mode even when optional correlation data
         /// is absent. Empty correlation elements and complete component-sized all-zero matrices
-        /// written by earlier applications are treated as an unconfigured matrix. This permits
-        /// legacy import without declaring the configuration numerically ready: correlation-based
+        /// written by earlier applications are treated as an unconfigured matrix. None of this declares
+        /// the configuration numerically ready: correlation-based
         /// evaluation still calls the strict matrix validator and fails until a valid matrix is set.
         /// When a <c>Components</c> child element is present, each component is restored from its own nested element
         /// and must match the listed component type; otherwise each component is created from its type and the
@@ -1648,10 +1673,7 @@ namespace Numerics.Distributions
                         throw new ArgumentException("The serialized correlation matrix has an invalid column count.", nameof(xElement));
                     for (int j = 0; j < dimension; j++)
                     {
-                        if (!double.TryParse(entries[j], NumberStyles.Any, CultureInfo.InvariantCulture, out correlation[i, j])
-                            || !Tools.IsFinite(correlation[i, j])
-                            || correlation[i, j] < -1d
-                            || correlation[i, j] > 1d)
+                        if (!double.TryParse(entries[j], NumberStyles.Any, CultureInfo.InvariantCulture, out correlation[i, j]))
                             throw new ArgumentException("The serialized correlation matrix contains an invalid value.", nameof(xElement));
                         if (correlation[i, j] != 0d)
                             allZero = false;
@@ -1661,16 +1683,8 @@ namespace Numerics.Distributions
                 if (allZero)
                     return competingRisks;
 
-                for (int i = 0; i < dimension; i++)
-                {
-                    if (Math.Abs(correlation[i, i] - 1d) > 1E-12)
-                        throw new ArgumentException("The serialized correlation matrix must have unit diagonal entries.", nameof(xElement));
-                    for (int j = i + 1; j < dimension; j++)
-                    {
-                        if (Math.Abs(correlation[i, j] - correlation[j, i]) > 1E-12)
-                            throw new ArgumentException("The serialized correlation matrix must be symmetric.", nameof(xElement));
-                    }
-                }
+                // A matrix that is not a valid correlation matrix is restored as stored;
+                // ValidateCorrelationMatrix reports it and correlation-based evaluation refuses it.
                 competingRisks.CorrelationMatrix = correlation;
             }
 

@@ -23,7 +23,9 @@ namespace Distributions.Univariate
     /// factory's contract for files in the 2.1.4 format: well-formed payloads load with
     /// their exact values, while payloads with missing attributes, unknown types, or damaged
     /// correlation matrices are rejected loudly instead of loading degraded values. A payload
-    /// carrying non-finite parameters loads as a distribution that reports invalid parameters.
+    /// carrying non-finite parameters loads as a distribution that reports invalid parameters, and
+    /// a complete correlation matrix that is not a valid one loads as stored and is reported by
+    /// the matrix check.
     /// The 2.1.4 scalar writer could not serialize the table-bearing
     /// EmpiricalDistribution or KernelDensity at all (it faulted on their parameter arrays), so no
     /// legacy scalar-writer files exist for those types; the tableless-element tests cover
@@ -208,18 +210,42 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
-        /// Populated correlation matrices that are truncated, out of range, asymmetric, or lack
-        /// a unit diagonal remain invalid and cannot be mistaken for legacy placeholders.
+        /// Populated correlation matrices that are a component-sized table of numbers but out of range,
+        /// asymmetric, not a number, or without a unit diagonal load as stored. They are not mistaken for
+        /// legacy placeholders, and the matrix check reports them.
+        /// </summary>
+        /// <param name="matrixXml">The populated matrix that is not a valid correlation matrix.</param>
+        [TestMethod]
+        [DataRow("<CorrelationMatrix><Correlation_Row>1|1.2</Correlation_Row><Correlation_Row>1.2|1</Correlation_Row></CorrelationMatrix>")]
+        [DataRow("<CorrelationMatrix><Correlation_Row>1|0.2</Correlation_Row><Correlation_Row>0.3|1</Correlation_Row></CorrelationMatrix>")]
+        [DataRow("<CorrelationMatrix><Correlation_Row>0.9|0.2</Correlation_Row><Correlation_Row>0.2|1</Correlation_Row></CorrelationMatrix>")]
+        [DataRow("<CorrelationMatrix><Correlation_Row>1|NaN</Correlation_Row><Correlation_Row>NaN|1</Correlation_Row></CorrelationMatrix>")]
+        public void Version2CompetingRisksXml_PopulatedInvalidMatrix_LoadsAsStored(string matrixXml)
+        {
+            string xml = string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                CompetingRisksCompatibilityTemplate,
+                "Independent",
+                matrixXml);
+
+            var risks = (CompetingRisks)UnivariateDistributionFactory.CreateDistribution(XElement.Parse(xml));
+
+            Assert.IsNotNull(risks.CorrelationMatrix);
+            Assert.IsNotNull(risks.ValidateCorrelationMatrix(false));
+            risks.Dependency = Probability.DependencyType.CorrelationMatrix;
+            Assert.Throws<ArgumentException>(() => risks.GenerateRandomValues(1, 12345));
+        }
+
+        /// <summary>
+        /// Populated correlation matrices that are truncated, of another size, or hold other content
+        /// remain rejected and cannot be mistaken for legacy placeholders.
         /// </summary>
         /// <param name="matrixXml">The malformed populated matrix.</param>
         [TestMethod]
         [DataRow("<CorrelationMatrix><Correlation_Row>1|0.2</Correlation_Row><Correlation_Row>0.2</Correlation_Row></CorrelationMatrix>")]
-        [DataRow("<CorrelationMatrix><Correlation_Row>1|1.2</Correlation_Row><Correlation_Row>1.2|1</Correlation_Row></CorrelationMatrix>")]
-        [DataRow("<CorrelationMatrix><Correlation_Row>1|0.2</Correlation_Row><Correlation_Row>0.3|1</Correlation_Row></CorrelationMatrix>")]
-        [DataRow("<CorrelationMatrix><Correlation_Row>0.9|0.2</Correlation_Row><Correlation_Row>0.2|1</Correlation_Row></CorrelationMatrix>")]
         [DataRow("<CorrelationMatrix><Correlation_Row>0|0</Correlation_Row></CorrelationMatrix>")]
         [DataRow("<CorrelationMatrix><Correlation_Row>0</Correlation_Row><Correlation_Row>0</Correlation_Row></CorrelationMatrix>")]
-        [DataRow("<CorrelationMatrix><Correlation_Row>1|NaN</Correlation_Row><Correlation_Row>NaN|1</Correlation_Row></CorrelationMatrix>")]
+        [DataRow("<CorrelationMatrix><Correlation_Row>1|abc</Correlation_Row><Correlation_Row>abc|1</Correlation_Row></CorrelationMatrix>")]
         [DataRow("<CorrelationMatrix>not a matrix</CorrelationMatrix>")]
         [DataRow("<CorrelationMatrix><Unexpected>0|0</Unexpected></CorrelationMatrix>")]
         [DataRow("<CorrelationMatrix><Correlation_Row><Unexpected>0|0</Unexpected></Correlation_Row><Correlation_Row>0|0</Correlation_Row></CorrelationMatrix>")]
