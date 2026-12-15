@@ -49,7 +49,7 @@ namespace Numerics.Data
         /// treated as correlated, selecting the hunt search over bisection.
         /// </summary>
         /// <remarks>
-        /// Computed from the collection size on every read as the Numerical Recipes N^0.25 hunt
+        /// Computed from the collection size as the Numerical Recipes N^0.25 hunt
         /// heuristic, matching the Interpolater's window: the window scales as Count^0.25 with a
         /// floor of 1, so consecutive nearby lookups take the hunt path in
         /// <see cref="SearchX(double)"/>. The value affects only which search path runs (hunt and bisection return the same
@@ -57,19 +57,53 @@ namespace Numerics.Data
         /// correctness one. <see cref="XSearchStart"/> and <see cref="UseSmartSearch"/> are public and
         /// settable, so a consumer can steer the search directly.
         /// </remarks>
-        private int XdeltaStart => Math.Max(1, (int)Math.Pow(Count, 0.25));
+        private int XdeltaStart => SearchWindow;
 
         /// <summary>
         /// The maximum distance between consecutive y-search results for which those searches are still
         /// treated as correlated, selecting the hunt search over bisection.
         /// </summary>
         /// <remarks>
-        /// Computed from the collection size on every read, exactly like <see cref="XdeltaStart"/>:
+        /// Computed from the collection size, exactly like <see cref="XdeltaStart"/>:
         /// the window scales as Count^0.25 with a floor of 1, so consecutive nearby lookups take
         /// the hunt path. The effect is confined to which search path runs, never to the bracket
         /// returned.
         /// </remarks>
-        private int YdeltaStart => Math.Max(1, (int)Math.Pow(Count, 0.25));
+        private int YdeltaStart => SearchWindow;
+
+        /// <summary>
+        /// The correlated-search window, Max(1, (int)Count^0.25), for the current collection size.
+        /// </summary>
+        /// <remarks>
+        /// The power is evaluated once per collection size: the window is held with the size it was computed for
+        /// and computed again when the size differs. The fields are not serialized and start at zero, which no
+        /// computed window equals, so a new or deserialized collection computes the window on its first search.
+        /// </remarks>
+        internal int SearchWindow
+        {
+            get
+            {
+                int count = Count;
+                if (_searchWindow == 0 || _searchWindowCount != count)
+                {
+                    _searchWindow = Math.Max(1, (int)Math.Pow(count, 0.25));
+                    _searchWindowCount = count;
+                }
+                return _searchWindow;
+            }
+        }
+
+        /// <summary>
+        /// The search window computed for <see cref="_searchWindowCount"/> ordinates, or zero when none has been computed.
+        /// </summary>
+        [NonSerialized]
+        private int _searchWindow;
+
+        /// <summary>
+        /// The collection size for which <see cref="_searchWindow"/> was computed.
+        /// </summary>
+        [NonSerialized]
+        private int _searchWindowCount;
 
         /// <summary>
         /// Determines which search method to use. If values are correlated, use the Hunt method. 

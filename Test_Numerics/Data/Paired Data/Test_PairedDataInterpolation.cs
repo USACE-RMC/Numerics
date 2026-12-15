@@ -646,5 +646,275 @@ namespace Data.PairedData
             Assert.AreEqual(1d, opd.GetYFromX(2.5, Transform.None, Transform.NormalZ), 0d);
             Assert.AreEqual(0.5, opd.GetYFromX(3d, Transform.None, Transform.NormalZ), 1E-15);
         }
+
+        /// <summary>
+        /// The lookups and searches must return exactly what a direct evaluation over the same ordinates held in
+        /// arrays returns: the same bits for every interpolated value and the same search start after every lookup.
+        /// </summary>
+        /// <remarks>
+        /// The reference finds the segment with a linear scan (smart search) or with the sequential rule and its
+        /// stored start (sequential search), then applies the interpolation formula in transform space. The tables are
+        /// ascending and descending in each coordinate, with and without repeated values, of 1 to 257 ordinates; the
+        /// lookups fall below, inside and above each table, on the ordinates themselves, in slow walks (correlated
+        /// searches) and in jumps, for all nine transform pairs, with and without extrapolation.
+        /// </remarks>
+        [TestMethod]
+        public void Test_LookupsMatchDirectEvaluation()
+        {
+            var transforms = new[] { Transform.None, Transform.Logarithmic, Transform.NormalZ };
+            var sides = new[] { ExtrapolationSides.None, ExtrapolationSides.Both };
+            var random = new Random(24680);
+            foreach (int n in new[] { 1, 2, 3, 17, 257 })
+            foreach (bool repeats in new[] { false, true })
+            foreach (var orderX in new[] { SortOrder.Ascending, SortOrder.Descending })
+            foreach (var orderY in new[] { SortOrder.Ascending, SortOrder.Descending })
+            {
+                var xs = MonotoneValues(random, n, orderX, repeats);
+                var ys = MonotoneValues(random, n, orderY, repeats);
+                foreach (bool smart in new[] { true, false })
+                {
+                    var opd = new OrderedPairedData(xs, ys, false, orderX, false, orderY) { UseSmartSearch = smart };
+                    int xStart = 0, yStart = 0;
+                    double walk = 0.01;
+                    foreach (var xTransform in transforms)
+                    foreach (var yTransform in transforms)
+                    foreach (var side in sides)
+                    {
+                        for (int k = 0; k < 120; k++)
+                        {
+                            // Jumps, exact ordinates, and a slow walk across the unit interval.
+                            double q = k % 5 == 0 ? 0.01 + 0.98 * random.NextDouble()
+                                : k % 7 == 0 ? (k % 2 == 0 ? xs : ys)[random.Next(n)]
+                                : (walk += 0.003) > 0.99 ? (walk = 0.01) : walk;
+
+                            double expectedY = DirectLookup(xs, ys, q, xTransform, yTransform, orderX, side, smart, ref xStart);
+                            double actualY = opd.GetYFromX(q, xTransform, yTransform, side);
+                            Assert.AreEqual(BitConverter.DoubleToInt64Bits(expectedY), BitConverter.DoubleToInt64Bits(actualY),
+                                $"GetYFromX({q:R}), n = {n}, {orderX}/{orderY}, {xTransform}/{yTransform}, {side}, smart = {smart}");
+                            if (n > 1) Assert.AreEqual(xStart, opd.XSearchStart);
+
+                            double expectedX = DirectLookup(ys, xs, q, yTransform, xTransform, orderY, side, smart, ref yStart);
+                            double actualX = opd.GetXFromY(q, xTransform, yTransform, side);
+                            Assert.AreEqual(BitConverter.DoubleToInt64Bits(expectedX), BitConverter.DoubleToInt64Bits(actualX),
+                                $"GetXFromY({q:R}), n = {n}, {orderX}/{orderY}, {xTransform}/{yTransform}, {side}, smart = {smart}");
+                            if (n > 1) Assert.AreEqual(yStart, opd.YSearchStart);
+                        }
+                    }
+
+                    // The searches called directly, from every valid start.
+                    for (int k = 0; k < 200 && n > 1; k++)
+                    {
+                        double q = k % 3 == 0 ? xs[random.Next(n)] : random.NextDouble();
+                        int start = random.Next(n - 1);
+                        Assert.AreEqual(LastAtOrBefore(xs, q, orderX), opd.BisectionSearchX(q));
+                        Assert.AreEqual(LastAtOrBefore(ys, q, orderY), opd.BisectionSearchY(q));
+                        opd.XSearchStart = start;
+                        opd.YSearchStart = start;
+                        Assert.AreEqual(LastAtOrBefore(xs, q, orderX), opd.HuntSearchX(q));
+                        Assert.AreEqual(LastAtOrBefore(ys, q, orderY), opd.HuntSearchY(q));
+                        Assert.AreEqual(SequentialRule(xs, q, orderX, start), opd.SequentialSearchX(q));
+                        Assert.AreEqual(SequentialRule(ys, q, orderY, start), opd.SequentialSearchY(q));
+                        Assert.AreEqual(BinaryRule(xs, q, orderX), opd.BinarySearchX(q));
+                        Assert.AreEqual(BinaryRule(ys, q, orderY), opd.BinarySearchY(q));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The correlated-search window is Max(1, (int)Count^0.25) for the current number of ordinates, as the
+        /// collection grows, shrinks, is cleared and is cloned.
+        /// </summary>
+        [TestMethod]
+        public void Test_SearchWindowFollowsCount()
+        {
+            var opd = new OrderedPairedData(true, SortOrder.Ascending, true, SortOrder.Ascending);
+            Assert.AreEqual(1, opd.SearchWindow);
+            for (int i = 1; i <= 700; i++)
+            {
+                opd.Add(new Ordinate(i, i));
+                Assert.AreEqual(Math.Max(1, (int)Math.Pow(opd.Count, 0.25)), opd.SearchWindow);
+                Assert.AreEqual(opd.SearchWindow, opd.SearchWindow);
+            }
+            Assert.AreEqual(5, opd.SearchWindow);
+            Assert.AreEqual(5, opd.CloneWithoutValidation().SearchWindow);
+            Assert.AreEqual(5, opd.Clone().SearchWindow);
+            opd.RemoveRange(100, 600);
+            Assert.AreEqual(3, opd.SearchWindow);
+            opd.RemoveAt(0);
+            opd.Insert(0, new Ordinate(0.5, 0.5));
+            Assert.AreEqual(Math.Max(1, (int)Math.Pow(opd.Count, 0.25)), opd.SearchWindow);
+            opd.Clear();
+            Assert.AreEqual(1, opd.SearchWindow);
+
+            // A lookup between two searches sees the window of the size at that time.
+            var grown = new OrderedPairedData(true, SortOrder.Ascending, true, SortOrder.Ascending);
+            for (int i = 1; i <= 16; i++) grown.Add(new Ordinate(i, i));
+            Assert.AreEqual(8.5, grown.GetYFromX(8.5), 0d);
+            Assert.AreEqual(2, grown.SearchWindow);
+            for (int i = 17; i <= 81; i++) grown.Add(new Ordinate(i, i));
+            Assert.AreEqual(40.5, grown.GetYFromX(40.5), 0d);
+            Assert.AreEqual(Math.Max(1, (int)Math.Pow(81, 0.25)), grown.SearchWindow);
+        }
+
+        /// <summary>
+        /// An index outside the collection, from a search on an empty collection or from a search start left beyond
+        /// a shortened collection, throws <see cref="ArgumentOutOfRangeException"/>.
+        /// </summary>
+        [TestMethod]
+        public void Test_SearchOutsideCollectionThrowsArgumentOutOfRange()
+        {
+            var empty = new OrderedPairedData(true, SortOrder.Ascending, true, SortOrder.Ascending);
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => empty.SequentialSearchX(1d));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => empty.SequentialSearchY(1d));
+
+            var opd = new OrderedPairedData(new[] { 1d, 2d, 3d, 4d }, new[] { 10d, 20d, 30d, 40d }, true, SortOrder.Ascending, true, SortOrder.Ascending)
+            {
+                UseSmartSearch = false,
+                XSearchStart = 9,
+                YSearchStart = -1
+            };
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => opd.GetYFromX(2.5));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => opd.GetXFromY(25d));
+        }
+
+        /// <summary>
+        /// Returns n values in (0.05, 0.95) in the given order, optionally with runs of repeated values.
+        /// </summary>
+        /// <param name="random">The random number generator.</param>
+        /// <param name="n">The number of values.</param>
+        /// <param name="order">The sort order of the values.</param>
+        /// <param name="repeats">Whether about one value in five repeats its predecessor.</param>
+        private static double[] MonotoneValues(Random random, int n, SortOrder order, bool repeats)
+        {
+            var steps = new double[n];
+            double total = 0d;
+            for (int i = 0; i < n; i++)
+            {
+                steps[i] = repeats && i > 0 && random.Next(5) == 0 ? 0d : 0.05 + random.NextDouble();
+                total += steps[i];
+            }
+            var values = new double[n];
+            double sum = 0d;
+            for (int i = 0; i < n; i++)
+            {
+                sum += steps[i];
+                values[i] = steps[i] == 0d && i > 0 ? values[i - 1] : 0.05 + 0.9 * sum / (total + 0.05);
+            }
+            if (order == SortOrder.Descending) Array.Reverse(values);
+            return values;
+        }
+
+        /// <summary>
+        /// Interpolates the value paired with a key, by direct evaluation over arrays.
+        /// </summary>
+        /// <param name="keys">The coordinate that is looked up.</param>
+        /// <param name="values">The coordinate that is returned.</param>
+        /// <param name="q">The key to look up.</param>
+        /// <param name="keyTransform">The transform of the keys.</param>
+        /// <param name="valueTransform">The transform of the values.</param>
+        /// <param name="order">The sort order of the keys.</param>
+        /// <param name="extrapolation">The sides on which a key outside the table extends the end segment.</param>
+        /// <param name="smart">Whether the segment is the one a hunt or bisection search finds; otherwise the sequential rule applies.</param>
+        /// <param name="start">The stored search start, updated when the lookup searches.</param>
+        private static double DirectLookup(double[] keys, double[] values, double q, Transform keyTransform, Transform valueTransform,
+            SortOrder order, ExtrapolationSides extrapolation, bool smart, ref int start)
+        {
+            int n = keys.Length;
+            if (n == 1) return values[0];
+            bool ascending = order == SortOrder.Ascending;
+            if (ascending ? q <= keys[0] : q >= keys[0])
+            {
+                var side = ascending ? ExtrapolationSides.Below : ExtrapolationSides.Above;
+                return (extrapolation & side) != 0 && q != keys[0] ? Segment(keys, values, q, 0, keyTransform, valueTransform) : values[0];
+            }
+            if (ascending ? q >= keys[n - 1] : q <= keys[n - 1])
+            {
+                var side = ascending ? ExtrapolationSides.Above : ExtrapolationSides.Below;
+                return (extrapolation & side) != 0 && q != keys[n - 1] ? Segment(keys, values, q, n - 2, keyTransform, valueTransform) : values[n - 1];
+            }
+            start = smart ? LastAtOrBefore(keys, q, order) : SequentialRule(keys, q, order, start);
+            return Segment(keys, values, q, start, keyTransform, valueTransform);
+        }
+
+        /// <summary>
+        /// Evaluates the linear interpolation formula on one segment in transform space.
+        /// </summary>
+        /// <param name="keys">The coordinate that is looked up.</param>
+        /// <param name="values">The coordinate that is returned.</param>
+        /// <param name="q">The key to look up.</param>
+        /// <param name="i">The index of the segment start.</param>
+        /// <param name="keyTransform">The transform of the keys.</param>
+        /// <param name="valueTransform">The transform of the values.</param>
+        private static double Segment(double[] keys, double[] values, double q, int i, Transform keyTransform, Transform valueTransform)
+        {
+            double a = Forward(q, keyTransform), a1 = Forward(keys[i], keyTransform), a2 = Forward(keys[i + 1], keyTransform);
+            double b1 = Forward(values[i], valueTransform), b2 = Forward(values[i + 1], valueTransform);
+            double b = (a2 - a1) == 0 ? b1 : b1 + (a - a1) / (a2 - a1) * (b2 - b1);
+            return valueTransform == Transform.Logarithmic ? Math.Pow(10d, b)
+                : valueTransform == Transform.NormalZ ? Numerics.Distributions.Normal.StandardCDF(b) : b;
+        }
+
+        /// <summary>
+        /// Applies a transform to a value.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <param name="transform">The transform.</param>
+        private static double Forward(double value, Transform transform)
+        {
+            return transform == Transform.Logarithmic ? Numerics.Tools.Log10(value)
+                : transform == Transform.NormalZ ? Numerics.Distributions.Normal.StandardZ(value) : value;
+        }
+
+        /// <summary>
+        /// Returns the last index, short of the final one, whose key is at or before q in the sort order; zero when there is none.
+        /// </summary>
+        /// <param name="keys">The keys.</param>
+        /// <param name="q">The key to locate.</param>
+        /// <param name="order">The sort order of the keys.</param>
+        private static int LastAtOrBefore(double[] keys, double q, SortOrder order)
+        {
+            for (int i = keys.Length - 2; i > 0; i--)
+                if ((q >= keys[i]) == (order == SortOrder.Ascending)) return i;
+            return 0;
+        }
+
+        /// <summary>
+        /// Returns the index the sequential search reports from a stored start.
+        /// </summary>
+        /// <param name="keys">The keys.</param>
+        /// <param name="q">The key to locate.</param>
+        /// <param name="order">The sort order of the keys.</param>
+        /// <param name="start">The stored search start.</param>
+        private static int SequentialRule(double[] keys, double q, SortOrder order, int start)
+        {
+            bool ascending = order == SortOrder.Ascending;
+            int n = keys.Length;
+            if (ascending ? q < keys[0] : q > keys[0]) return 0;
+            if (ascending ? q > keys[n - 1] : q < keys[n - 1]) return n - 2;
+            int from = (ascending ? q < keys[start] : q > keys[start]) ? 0 : start;
+            for (int i = from; i < n; i++)
+                if (ascending ? q <= keys[i] : q >= keys[i]) return i - 1;
+            return from;
+        }
+
+        /// <summary>
+        /// Returns the index the binary search reports: the index of a matching key, or the complement of the insertion index.
+        /// </summary>
+        /// <param name="keys">The keys.</param>
+        /// <param name="q">The key to locate.</param>
+        /// <param name="order">The sort order of the keys.</param>
+        private static int BinaryRule(double[] keys, double q, SortOrder order)
+        {
+            int low = 0, high = keys.Length - 1;
+            while (low <= high)
+            {
+                int middle = low + (high - low >> 1);
+                if (keys[middle] == q) return middle;
+                if ((keys[middle] < q) == (order == SortOrder.Ascending)) low = middle + 1;
+                else high = middle - 1;
+            }
+            return ~low;
+        }
     }
 }
