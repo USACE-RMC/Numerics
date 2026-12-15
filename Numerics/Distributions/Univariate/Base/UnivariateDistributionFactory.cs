@@ -174,11 +174,14 @@ namespace Numerics.Distributions
         /// evaluating a deserialized distribution.
         /// </para>
         /// <para>
-        /// Two stored forms that no distribution writes are not restored as stored. A non-finite value for a
+        /// Stored forms that no distribution writes are not always restored as stored. A non-finite value for a
         /// parameter that cannot hold one, such as a number of trials, is rejected as malformed. A value that the
-        /// parameter's own setter adjusts is restored as the setter holds it: a zero standard deviation of a
-        /// <see cref="Normal"/> becomes the smallest positive scale the distribution accepts, and the distribution
-        /// reports valid parameters, exactly as when the same value is assigned in code.
+        /// parameter's own setter adjusts is restored as the setter holds it, exactly as when the same value is
+        /// assigned in code: a zero standard deviation of a <see cref="Normal"/> becomes the smallest positive scale
+        /// the distribution accepts and the distribution reports valid parameters; a finite value for a whole-number
+        /// parameter is converted to an integer, so a fraction is dropped and a value beyond the integer range is held
+        /// at the range limit; and an <see cref="LnNormal"/> whose stored mean or standard deviation is not positive
+        /// and finite holds not-a-number coordinates.
         /// </para>
         /// <para>
         /// The optional non-parameter settings written by <see cref="UnivariateDistributionBase.ToXElement"/>,

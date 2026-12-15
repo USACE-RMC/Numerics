@@ -680,5 +680,30 @@ namespace Distributions.Univariate
             Assert.AreEqual(assigned.ParametersValid, restored.ParametersValid);
             Assert.IsTrue(restored.ParametersValid);
         }
+
+        /// <summary>
+        /// A competing-risks element stored without component elements carries its parameters in one flattened list.
+        /// A non-finite value there for a whole-number component parameter is rejected, as in the factory.
+        /// </summary>
+        [TestMethod]
+        public void Test_CompetingRisks_FlattenedNonFiniteWholeNumberParameter_IsRejected()
+        {
+            XElement Flattened(string distributions, string parameters) => XElement.Parse(
+                "<Distribution Type=\"CompetingRisks\" XTransform=\"None\" ProbabilityTransform=\"NormalZ\" MinimumOfRandomVariables=\"True\" " +
+                "Dependency=\"Independent\" PRNGSeed=\"12345\" Distributions=\"" + distributions + "\" Parameters=\"" + parameters + "\"><CorrelationMatrix /></Distribution>");
+
+            foreach (string text in new[] { "Infinity", "-Infinity", "NaN" })
+            {
+                Assert.ThrowsExactly<ArgumentException>(() => CompetingRisks.FromXElement(Flattened("Binomial|Normal", "0.5|" + text + "|0|1")), "Binomial " + text);
+                Assert.ThrowsExactly<ArgumentException>(() => CompetingRisks.FromXElement(Flattened("ChiSquared|Normal", text + "|0|1")), "ChiSquared " + text);
+            }
+
+            // Valid flattened parameters still read, and a non-finite value a parameter can hold is restored as stored.
+            var valid = CompetingRisks.FromXElement(Flattened("Binomial|Normal", "0.5|10|0|1"));
+            Assert.IsTrue(valid.ParametersValid);
+            var invalid = CompetingRisks.FromXElement(Flattened("Binomial|Normal", "0.5|10|NaN|1"));
+            Assert.IsFalse(invalid.ParametersValid);
+            Assert.IsTrue(double.IsNaN(invalid.GetParameters[2]));
+        }
     }
 }

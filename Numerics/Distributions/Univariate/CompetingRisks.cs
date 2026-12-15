@@ -1645,7 +1645,18 @@ namespace Numerics.Distributions
             // Nested component elements are complete; their flattened parameters are informational.
             // Invalid stored parameters are restored as stored; ParametersValid reports them.
             if (componentElements == null)
+            {
                 competingRisks.SetParameters(parameters);
+
+                // A whole-number component parameter cannot hold a non-finite value: it would be kept as a large
+                // finite one, pass the parameter check, and be written back as that number.
+                double[] held = competingRisks.GetParameters;
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    if (!Tools.IsFinite(parameters[i]) && Tools.IsFinite(held[i]))
+                        throw new ArgumentException("The serialized competing-risks parameters contain an invalid value.", nameof(xElement));
+                }
+            }
 
             var correlationElement = xElement.Element(nameof(CorrelationMatrix));
             if (correlationElement != null)
