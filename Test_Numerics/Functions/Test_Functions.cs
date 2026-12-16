@@ -375,5 +375,39 @@ namespace Functions
                 Assert.AreEqual(50d, function.InverseFunction(function.Function(50d)), 1E-9);
             }
         }
+
+        /// <summary>
+        /// The mean curve is sampled on first use and equals the table's own mean curve, in whatever order the confidence
+        /// level is set. A function that is only evaluated at a confidence level never samples the mean curve, whose mean is a
+        /// numerical integration for a censored PERT.
+        /// </summary>
+        [TestMethod]
+        public void Test_Tabular_MeanCurve_IsSampledOnFirstUse()
+        {
+            var data = new UncertainOrderedPairedData(true, SortOrder.Ascending, false, SortOrder.None, UnivariateDistributionType.PertPercentile)
+            {
+                new UncertainOrdinate(592d, new PertPercentile(0d, 0d, 1d) { MinAllowableValue = 0d }),
+                new UncertainOrdinate(605d, new PertPercentile(4d, 11d, 20d) { MinAllowableValue = 0d }),
+                new UncertainOrdinate(615.8, new PertPercentile(14d, 25d, 36d) { MinAllowableValue = 0d })
+            };
+            double mean = data.CurveSample().GetYFromX(600d);
+            double upper = data.CurveSample(0.9).GetYFromX(600d);
+            var curve = typeof(TabularFunction).GetField("_curve", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+            var function = new TabularFunction(data);
+            Assert.IsNull(curve.GetValue(function), "The constructor does not sample the mean curve.");
+            function.ConfidenceLevel = 0.9;
+            Assert.AreEqual(upper, function.Function(600d), 0d);
+            function.ConfidenceLevel = -1d;
+            Assert.IsNull(curve.GetValue(function));
+            Assert.AreEqual(mean, function.Function(600d), 0d);
+            Assert.AreSame(curve.GetValue(function), Evaluate(function), "One mean curve serves every evaluation.");
+
+            object Evaluate(TabularFunction evaluated)
+            {
+                evaluated.Function(610d);
+                return curve.GetValue(evaluated);
+            }
+        }
     }
 }

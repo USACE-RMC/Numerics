@@ -26,12 +26,20 @@ namespace Numerics.Functions
         public TabularFunction(UncertainOrderedPairedData pairedData)
         {
             _pairedData = pairedData;
-            opd = _pairedData.CurveSample();
         }
 
         private UncertainOrderedPairedData _pairedData;
-        private OrderedPairedData opd;
+        private OrderedPairedData? _curve;
         private double _confidenceLevel = -1;
+
+        /// <summary>
+        /// Gets the curve the function evaluates: the curve at the confidence level, or the mean curve when there is none.
+        /// </summary>
+        /// <remarks>
+        /// The mean curve is sampled on first use. The mean of some distributions is a numerical integration, so sampling it in
+        /// the constructor cost many times the sampled curve itself for a function that is then set to a confidence level.
+        /// </remarks>
+        private OrderedPairedData Curve => _curve ??= _pairedData.CurveSample();
 
         /// <summary>
         /// The uncertain ordered paired data. 
@@ -110,15 +118,7 @@ namespace Numerics.Functions
             set
             {
                 _confidenceLevel = value;
-                if (_confidenceLevel < 0 )
-                {
-                    opd = _pairedData.CurveSample();
-                }
-                else
-                {
-                    opd = _pairedData.CurveSample(_confidenceLevel);
-                }
-                
+                _curve = _confidenceLevel < 0 ? null : _pairedData.CurveSample(_confidenceLevel);
             }
         }
 
@@ -153,7 +153,7 @@ namespace Numerics.Functions
         {
             // Validate parameters
             if (ParametersValid == false) ValidateParameters(new double[] {0}, true);
-            double y = opd.GetYFromX(x, XTransform, YTransform, Extrapolation);
+            double y = Curve.GetYFromX(x, XTransform, YTransform, Extrapolation);
             y = AllowNegativeYValues == false && (double.IsNaN(y) || y < 0) ? 0 : y;
             return y;
         }
@@ -164,7 +164,7 @@ namespace Numerics.Functions
             // Validate parameters
             if (ParametersValid == false) ValidateParameters(new double[] { 0 }, true);
             y = AllowNegativeYValues == false && (double.IsNaN(y) || y < 0) ? 0 : y;
-            return opd.GetXFromY(y, XTransform, YTransform, Extrapolation);
+            return Curve.GetXFromY(y, XTransform, YTransform, Extrapolation);
         }
 
         /// <summary>
