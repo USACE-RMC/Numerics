@@ -65,6 +65,14 @@ namespace Numerics.Distributions
         private bool _momentsComputed = false;
         private double u1, u2, u3, u4;
         private bool _empiricalCDFCreated = false;
+
+        /// <summary>
+        /// The smallest and the largest value the inverse CDF can return while it reads the empirical distribution.
+        /// </summary>
+        /// <remarks>These are <see cref="Minimum"/> and <see cref="Maximum"/>, unless the CDF is not yet zero or one there. The bounds
+        /// of an <see cref="EmpiricalDistribution"/> are the ends of its table, and its values go on beyond them when it
+        /// extrapolates.</remarks>
+        private double _lowestQuantile, _highestQuantile;
         [NonSerialized] private WeightLogEntry?[]? _logWeightCache;
 
         /// <summary>An immutable weight/log pair published atomically to concurrent density readers.</summary>
@@ -1366,16 +1374,12 @@ namespace Numerics.Distributions
             bool certified = certificate is not null
                 && ReferenceEquals(Volatile.Read(ref _configurationCache), certificate.State)
                 && certificate.State.Matches(this);
-            if (!certified)
-            {
-                RefreshCachedConfiguration();
-                certificate = null;
-            }
+            if (!certified) RefreshCachedConfiguration();
             if (!(probability >= 0.0 && probability <= 1.0))
                 throw new ArgumentOutOfRangeException(nameof(probability), "Probability must be between 0 and 1.");
             if (!certified) ValidateEvaluation();
-            if (probability == 0.0) return Minimum;
-            if (probability == 1.0) return Maximum;
+            if (probability == 0.0) return _empiricalCDFCreated ? _lowestQuantile : Minimum;
+            if (probability == 1.0) return _empiricalCDFCreated ? _highestQuantile : Maximum;
             if (IsZeroInflated && probability <= ZeroWeight) return 0.0;
             if (Distributions.Length == 1 && !IsZeroInflated)
             {
@@ -1384,12 +1388,7 @@ namespace Numerics.Distributions
 
             if (_empiricalCDFCreated)
             {
-                double empiricalValue = _empiricalCDF.InverseCDF(probability);
-                double clampMinimum = certificate is not null && certificate.TryGetMinimum(out double cachedMinimum)
-                    ? cachedMinimum : Minimum;
-                double clampMaximum = certificate is not null && certificate.TryGetMaximum(out double cachedMaximum)
-                    ? cachedMaximum : Maximum;
-                return Tools.Clamp(empiricalValue, clampMinimum, clampMaximum);
+                return Tools.Clamp(_empiricalCDF.InverseCDF(probability), _lowestQuantile, _highestQuantile);
             }
 
             double componentProbability = IsZeroInflated
@@ -1405,10 +1404,12 @@ namespace Numerics.Distributions
 
             double lowerBound = componentQuantiles.Min();
             double upperBound = componentQuantiles.Max();
+            // The quantiles of the components bound the one of the mixture. A table that extrapolates has quantiles beyond its ends.
+            double lowest = Math.Min(Minimum, lowerBound), highest = Math.Max(Maximum, upperBound);
             double value;
             try
             {
-                if (lowerBound == upperBound) return Tools.Clamp(lowerBound, Minimum, Maximum);
+                if (lowerBound == upperBound) return lowerBound;
                 double width = upperBound - lowerBound;
                 double Argument(double t) => Tools.IsFinite(width) ? lowerBound + width * t : (1 - t) * lowerBound + t * upperBound;
                 double Residual(double t) => probability <= .5 ? LogCDF(Argument(t)) - Math.Log(probability)
@@ -1422,7 +1423,7 @@ namespace Numerics.Distributions
                 value = _empiricalCDF.InverseCDF(probability);
             }
 
-            return Tools.Clamp(value, Minimum, Maximum);
+            return Tools.Clamp(value, lowest, highest);
         }
 
         /// <summary>
@@ -1470,6 +1471,10 @@ namespace Numerics.Distributions
                 pValues.Add(p);
             }
             _empiricalCDF = new EmpiricalDistribution(xValues, pValues) { XTransform = XTransform, ProbabilityTransform = ProbabilityTransform };
+            _lowestQuantile = Minimum;
+            _highestQuantile = Maximum;
+            if (minX < _lowestQuantile && CDF(_lowestQuantile) > 0) _lowestQuantile = minX;
+            if (maxX > _highestQuantile && CDF(_highestQuantile) < 1) _highestQuantile = maxX;
             _empiricalCDFCreated = true;
             _momentsComputed = false;
         }

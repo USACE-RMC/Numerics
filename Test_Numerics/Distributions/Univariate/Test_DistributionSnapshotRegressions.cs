@@ -136,6 +136,60 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
+        /// The inverse CDF of a combination of tables that extrapolate goes as far as its tables do, with and without the
+        /// tabulated CDF, and agrees with the CDF there.
+        /// </summary>
+        /// <param name="rule">The combination.</param>
+        /// <param name="extrapolation">The extrapolation of the tables.</param>
+        [TestMethod]
+        [DataRow("mixture", ExtrapolationSides.Both)]
+        [DataRow("largest", ExtrapolationSides.Both)]
+        [DataRow("smallest", ExtrapolationSides.Both)]
+        [DataRow("dependent", ExtrapolationSides.Both)]
+        [DataRow("mixture", ExtrapolationSides.None)]
+        [DataRow("largest", ExtrapolationSides.None)]
+        public void InverseCDF_GoesAsFarAsTheTables(string rule, ExtrapolationSides extrapolation)
+        {
+            EmpiricalDistribution Table(double[] x, double[] p) => new(x, p) { ProbabilityTransform = Transform.NormalZ, Extrapolation = extrapolation };
+            UnivariateDistributionBase Combine()
+            {
+                UnivariateDistributionBase[] tables = [Table([10, 40, 90], [0.1, 0.6, 0.99]), Table([20, 50, 90], [0.05, 0.5, 0.98])];
+                return rule == "mixture"
+                    ? new Mixture([0.5, 0.5], tables) { ProbabilityTransform = Transform.NormalZ }
+                    : new CompetingRisks(tables)
+                    {
+                        MinimumOfRandomVariables = rule == "smallest",
+                        Dependency = rule == "dependent" ? Probability.DependencyType.PerfectlyPositive : Probability.DependencyType.Independent,
+                        ProbabilityTransform = Transform.NormalZ,
+                    };
+            }
+            var solved = Combine();
+            var tabulated = Combine();
+            if (tabulated is Mixture mixture) mixture.CreateEmpiricalCDF();
+            if (tabulated is CompetingRisks risks) risks.CreateEmpiricalCDF();
+
+            if (extrapolation == ExtrapolationSides.None)
+            {
+                foreach (var held in new[] { solved, tabulated })
+                {
+                    Assert.AreEqual(90d, held.InverseCDF(0.9999), 1E-12);
+                    Assert.AreEqual(90d, held.InverseCDF(1d));
+                    Assert.AreEqual(10d, held.InverseCDF(1E-12), 1E-12, "The first table can hold a value below the start of the second.");
+                }
+                return;
+            }
+            foreach (double x in new[] { 1d, 30d, 80d, 95d, 110d })
+            {
+                double p = solved.CDF(x);
+                Assert.IsTrue(p is > 0d and < 1d);
+                Assert.AreEqual(x, solved.InverseCDF(p), 1E-4, $"solved at {x}");
+                Assert.AreEqual(x, tabulated.InverseCDF(p), 0.2, $"tabulated at {x}");
+            }
+            Assert.IsGreaterThanOrEqualTo(tabulated.InverseCDF(1d - 1E-9), tabulated.InverseCDF(1d), "The inverse does not fall at one.");
+            Assert.IsLessThanOrEqualTo(tabulated.InverseCDF(1E-9), tabulated.InverseCDF(0d), "The inverse does not rise at zero.");
+        }
+
+        /// <summary>
         /// Outside the support of components that start at zero and end at one, the composite is exactly zero or one.
         /// </summary>
         [TestMethod]

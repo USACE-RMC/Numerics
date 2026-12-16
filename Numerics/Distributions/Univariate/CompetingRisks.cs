@@ -61,6 +61,14 @@ namespace Numerics.Distributions
         private bool _momentsComputed = false;
         private double u1, u2, u3, u4;
         private bool _empiricalCDFCreated = false;
+
+        /// <summary>
+        /// The smallest and the largest value the inverse CDF can return while it reads the empirical distribution.
+        /// </summary>
+        /// <remarks>These are <see cref="Minimum"/> and <see cref="Maximum"/>, unless the CDF is not yet zero or one there. The bounds
+        /// of an <see cref="EmpiricalDistribution"/> are the ends of its table, and its values go on beyond them when it
+        /// extrapolates.</remarks>
+        private double _lowestQuantile, _highestQuantile;
         private double[,] _correlationMatrix = null!;
         private bool _mvnCreated = false;
         private Probability.DependencyType _dependency = Probability.DependencyType.Independent;
@@ -864,8 +872,8 @@ namespace Numerics.Distributions
             return DependentCDFCore(x);
         }
 
-        /// <summary>Finds the composite probability outside the combined support when the components settle it for every dependency.</summary>
-        /// <param name="x">Observation outside the combined support.</param>
+        /// <summary>Finds the composite probability at or outside an end of the combined support when the components settle it for every dependency.</summary>
+        /// <param name="x">Observation at or outside an end of the combined support.</param>
         /// <param name="probability">The composite probability, zero or one, when it is settled.</param>
         /// <returns><see langword="true"/> when the components settle the probability; otherwise, <see langword="false"/>.</returns>
         /// <remarks>The support bounds alone do not settle it: an <see cref="EmpiricalDistribution"/> whose table does not
@@ -955,8 +963,8 @@ namespace Numerics.Distributions
                 throw new ArgumentOutOfRangeException("probability", "Probability must be between 0 and 1.");
             ValidateEvaluation();
             RefreshCachedConfiguration();
-            if (probability == 0.0d) return Minimum;
-            if (probability == 1.0d) return Maximum;
+            if (probability == 0.0d) return _empiricalCDFCreated ? _lowestQuantile : Minimum;
+            if (probability == 1.0d) return _empiricalCDFCreated ? _highestQuantile : Maximum;
             // Validate parameters
             if (_parametersValid == false)
                 ValidateParameters(GetParameters, true);
@@ -968,9 +976,13 @@ namespace Numerics.Distributions
             }
 
             double x = 0;
+            double min = Minimum;
+            double max = Maximum;
             if (_empiricalCDFCreated == true)
             {
                 x = _empiricalCDF.InverseCDF(probability);
+                min = _lowestQuantile;
+                max = _highestQuantile;
             }
             else
             {
@@ -980,6 +992,9 @@ namespace Numerics.Distributions
                 for (int i = 0; i < components.Length; i++) xVals[i] = components[i].InverseCDF(probability);
                 double minX = xVals.Min();
                 double maxX = xVals.Max();
+                // The support bounds are no bounds of the inverse where a table extrapolates, or holds a probability below one
+                if (minX < min && !TryCertainCDF(min, out _)) min = components.Min(d => d.InverseCDF(1E-16));
+                if (maxX > max && !TryCertainCDF(max, out _)) max = components.Max(d => d.InverseCDF(1 - 1E-16));
                 try
                 {
                     double reference = minX / 2 + maxX / 2;
@@ -991,7 +1006,7 @@ namespace Numerics.Distributions
                     {
                         double value = reference + scale * t;
                         if (double.IsInfinity(value) && Tools.IsFinite(t)) value = scale * (reference / scale + t);
-                        return Math.Max(Minimum, Math.Min(Maximum, value));
+                        return Math.Max(min, Math.Min(max, value));
                     }
                     double Residual(double t) => probability <= .5 ? LogCDF(Argument(t)) - Math.Log(probability)
                         : LogCCDF(Argument(t)) - Tools.Log1p(-probability);
@@ -1007,8 +1022,6 @@ namespace Numerics.Distributions
                     x = _empiricalCDF.InverseCDF(probability);
                 }
             }
-            double min = Minimum;
-            double max = Maximum;
             return x < min ? min : x > max ? max : x;
         }
 
@@ -1353,6 +1366,10 @@ namespace Numerics.Distributions
                 pValues.Add(p);
             }
             _empiricalCDF = new EmpiricalDistribution(xValues, pValues) { XTransform = XTransform, ProbabilityTransform = ProbabilityTransform };
+            _lowestQuantile = Minimum;
+            _highestQuantile = Maximum;
+            if (minX < _lowestQuantile && !TryCertainCDF(_lowestQuantile, out _)) _lowestQuantile = minX;
+            if (maxX > _highestQuantile && !TryCertainCDF(_highestQuantile, out _)) _highestQuantile = maxX;
             _empiricalCDFCreated = true;
             _momentsComputed = false;
         }
