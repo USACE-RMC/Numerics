@@ -855,14 +855,36 @@ namespace Numerics.Distributions
             ValidateEvaluation();
             if (Dependency == Probability.DependencyType.Independent) return Math.Exp(LogCDF(x));
             RefreshCachedConfiguration();
-            if (x < Minimum) return 0;
-            if (x > Maximum) return 1;
             if (_distributions.Length == 1)
             {
                 return _distributions[0].CDF(x);
             }
+            if ((x < Minimum || x > Maximum) && TryCertainCDF(x, out double certain)) return certain;
 
             return DependentCDFCore(x);
+        }
+
+        /// <summary>Finds the composite probability outside the combined support when the components settle it for every dependency.</summary>
+        /// <param name="x">Observation outside the combined support.</param>
+        /// <param name="probability">The composite probability, zero or one, when it is settled.</param>
+        /// <returns><see langword="true"/> when the components settle the probability; otherwise, <see langword="false"/>.</returns>
+        /// <remarks>The support bounds alone do not settle it: an <see cref="EmpiricalDistribution"/> whose table does not
+        /// start at zero or end at one holds its end probability outside the table. The union of the components
+        /// (minimum rule) is one when any is certain and zero when all are impossible; their intersection (maximum
+        /// rule) is zero when any is impossible and one when all are certain.</remarks>
+        private bool TryCertainCDF(double x, out double probability)
+        {
+            bool anyZero = false, anyOne = false, allZero = true, allOne = true;
+            for (int i = 0; i < _distributions.Length; i++)
+            {
+                double cdf = _distributions[i].CDF(x);
+                if (cdf <= 0d) anyZero = true; else allZero = false;
+                if (cdf >= 1d) anyOne = true; else allOne = false;
+            }
+            bool one = MinimumOfRandomVariables ? anyOne : allOne;
+            bool zero = MinimumOfRandomVariables ? allZero : anyZero;
+            probability = one ? 1d : 0d;
+            return one || zero;
         }
 
         /// <summary>Combines component CDFs after validation, configuration refresh, and support checks.</summary>

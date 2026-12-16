@@ -99,6 +99,60 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
+        /// A table holds its first and last probability outside its rows. Dependent competing risks must combine those
+        /// held probabilities there, and not jump to zero or one at the end of the shortest table.
+        /// </summary>
+        /// <param name="dependency">The dependency.</param>
+        [TestMethod]
+        [DataRow(Probability.DependencyType.PerfectlyPositive)]
+        [DataRow(Probability.DependencyType.PerfectlyNegative)]
+        [DataRow(Probability.DependencyType.CorrelationMatrix)]
+        public void DependentCompetingRisks_HoldTheTablesEnds(Probability.DependencyType dependency)
+        {
+            static EmpiricalDistribution Table(double[] x, double[] p) => new(x, p) { ProbabilityTransform = Transform.None };
+            CompetingRisks Risks(bool minimum) => new([Table([40, 60, 67], [0.05, 0.3, 0.6]), Table([50, 70], [0.1, 0.3])])
+            {
+                MinimumOfRandomVariables = minimum,
+                Dependency = dependency,
+                CorrelationMatrix = new double[,] { { 1, 0.5 }, { 0.5, 1 } },
+            };
+            foreach (bool minimum in new[] { true, false })
+            {
+                var risks = Risks(minimum);
+                // Continuous across every table end, and constant beyond the last
+                foreach (double end in new[] { 40d, 50d, 67d, 70d })
+                    Assert.AreEqual(risks.CDF(end - 1E-9), risks.CDF(end + 1E-9), 1E-7, $"minimum {minimum}, at {end}");
+                Assert.AreEqual(risks.CDF(70d), risks.CDF(1000d), 1E-12);
+                Assert.AreEqual(risks.CDF(40d), risks.CDF(0d), 1E-12);
+                Assert.IsTrue(risks.CDF(1000d) is > 0d and < 1d);
+            }
+            if (dependency == Probability.DependencyType.PerfectlyPositive)
+            {
+                Assert.AreEqual(0.6, Risks(true).CDF(67.1), 1E-12);
+                Assert.AreEqual(0.1, Risks(true).CDF(10d), 1E-12);
+                Assert.AreEqual(0.3, Risks(false).CDF(1000d), 1E-12);
+                Assert.AreEqual(0.05, Risks(false).CDF(10d), 1E-12);
+            }
+        }
+
+        /// <summary>
+        /// Outside the support of components that start at zero and end at one, the composite is exactly zero or one.
+        /// </summary>
+        [TestMethod]
+        public void DependentCompetingRisks_OutsideAFullSupport_AreCertain()
+        {
+            foreach (var dependency in new[] { Probability.DependencyType.PerfectlyPositive, Probability.DependencyType.PerfectlyNegative })
+            {
+                foreach (bool minimum in new[] { true, false })
+                {
+                    var risks = new CompetingRisks([new Uniform(10, 20), new Uniform(15, 30)]) { MinimumOfRandomVariables = minimum, Dependency = dependency };
+                    Assert.AreEqual(0d, risks.CDF(minimum ? 9d : 14d));
+                    Assert.AreEqual(1d, risks.CDF(minimum ? 21d : 31d));
+                }
+            }
+        }
+
+        /// <summary>
         /// Dependent competing risks over a table answer as a new instance does after the table was changed.
         /// </summary>
         /// <param name="dependency">The dependency.</param>
