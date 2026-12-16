@@ -12,9 +12,9 @@ namespace Numerics.Distributions
     /// Composite owners publish a snapshot after refreshing their caches and compare it against
     /// live state on later evaluations, replacing per-call canonical-string serialization with a
     /// scalar walk that allocates nothing. Capture succeeds only for exact built-in types whose
-    /// canonical form is fully determined by the captured scalars; derived types and
-    /// table-backed families return <see langword="null"/> so their owners retain the generic
-    /// canonical-string path. A bitwise match implies the canonical configuration string is
+    /// canonical form is fully determined by the captured scalars; derived types
+    /// return <see langword="null"/> so their owners retain the generic canonical-string path, and
+    /// so does an <see cref="EmpiricalDistribution"/> unless the owner asks for tables. A bitwise match implies the canonical configuration string is
     /// unchanged; a mismatch falls back to the string comparison, which remains the deciding
     /// authority. Capturing more than the canonical string records therefore costs at most a
     /// string re-comparison. The converse does not hold: an unchanged string keeps cached
@@ -51,10 +51,11 @@ namespace Numerics.Distributions
 
         /// <summary>Captures the mutable state that determines a distribution's canonical configuration.</summary>
         /// <param name="distribution">The distribution to capture.</param>
+        /// <param name="allowTables">Whether an <see cref="EmpiricalDistribution"/> may be captured, with both its arrays.</param>
         /// <returns>An immutable snapshot, or <see langword="null"/> when any node in the tree is not an exact supported built-in.</returns>
-        internal static DistributionSnapshot? TryCapture(UnivariateDistributionBase? distribution)
+        internal static DistributionSnapshot? TryCapture(UnivariateDistributionBase? distribution, bool allowTables = false)
         {
-            if (distribution is null || !IsSupportedTree(distribution)) return null;
+            if (distribution is null || !IsSupportedTree(distribution, allowTables)) return null;
             return Capture(distribution);
         }
 
@@ -310,14 +311,36 @@ namespace Numerics.Distributions
                     index = k;
                     return true;
                 }
+                case 23:
+                {
+                    var x = (EmpiricalDistribution)distribution;
+                    double[] values = x.XValuesForSnapshot, probabilities = x.ProbabilityValuesForSnapshot;
+                    if (k + 8 + values.Length + probabilities.Length > bits.Length
+                        || bits[k] != (long)x.XTransform
+                        || bits[k + 1] != (long)x.ProbabilityTransform
+                        || bits[k + 2] != (long)x.Extrapolation
+                        || bits[k + 3] != (long)x.ProbabilityOrder
+                        || bits[k + 4] != (x.StrictXValues ? 1L : 0L)
+                        || bits[k + 5] != (x.StrictProbabilities ? 1L : 0L)
+                        || bits[k + 6] != values.Length
+                        || bits[k + 7] != probabilities.Length) return false;
+                    k += 8;
+                    for (int i = 0; i < values.Length; i++, k++)
+                        if (bits[k] != BitConverter.DoubleToInt64Bits(values[i])) return false;
+                    for (int i = 0; i < probabilities.Length; i++, k++)
+                        if (bits[k] != BitConverter.DoubleToInt64Bits(probabilities[i])) return false;
+                    index = k;
+                    return true;
+                }
             }
             return false;
         }
 
         /// <summary>Walks the tree checking that every node is an exact supported built-in, without allocating.</summary>
         /// <param name="distribution">The root of the tree to check.</param>
+        /// <param name="allowTables">Whether an <see cref="EmpiricalDistribution"/> is supported.</param>
         /// <returns><see langword="true"/> when every node is capturable; otherwise, <see langword="false"/>.</returns>
-        private static bool IsSupportedTree(UnivariateDistributionBase? distribution)
+        private static bool IsSupportedTree(UnivariateDistributionBase? distribution, bool allowTables)
         {
             if (distribution is null) return false;
             Type type = distribution.GetType();
@@ -326,9 +349,11 @@ namespace Numerics.Distributions
                 var children = ChildrenOf(distribution);
                 if (children is null || children.Length == 0) return false;
                 for (int i = 0; i < children.Length; i++)
-                    if (!IsSupportedTree(children[i])) return false;
+                    if (!IsSupportedTree(children[i], allowTables)) return false;
                 return true;
             }
+            if (distribution is EmpiricalDistribution table && type == typeof(EmpiricalDistribution))
+                return allowTables && table.XValuesForSnapshot is not null && table.ProbabilityValuesForSnapshot is not null;
             return FamilyOf(type) != 0;
         }
 
@@ -359,6 +384,7 @@ namespace Numerics.Distributions
             if (type == typeof(Cauchy)) return 20;
             if (type == typeof(Mixture)) return 21;
             if (type == typeof(CompetingRisks)) return 22;
+            if (type == typeof(EmpiricalDistribution)) return 23;
             return 0;
         }
 
@@ -580,6 +606,21 @@ namespace Numerics.Distributions
                 for (int row = 0; row < rows; row++)
                     for (int column = 0; column < columns; column++)
                         if (!cursor.Visit(matrix[rowStart + row, columnStart + column])) return false;
+                return true;
+            }
+            case 23:
+            {
+                // Everything the table's XML records: the settings and both arrays, which are read live.
+                var x = (EmpiricalDistribution)distribution;
+                double[] values = x.XValuesForSnapshot, probabilities = x.ProbabilityValuesForSnapshot;
+                if (!cursor.Visit((long)x.XTransform) || !cursor.Visit((long)x.ProbabilityTransform)
+                    || !cursor.Visit((long)x.Extrapolation) || !cursor.Visit((long)x.ProbabilityOrder)
+                    || !cursor.Visit(x.StrictXValues ? 1L : 0L) || !cursor.Visit(x.StrictProbabilities ? 1L : 0L)
+                    || !cursor.Visit(values.Length) || !cursor.Visit(probabilities.Length)) return false;
+                for (int i = 0; i < values.Length; i++)
+                    if (!cursor.Visit(values[i])) return false;
+                for (int i = 0; i < probabilities.Length; i++)
+                    if (!cursor.Visit(probabilities[i])) return false;
                 return true;
             }
             }

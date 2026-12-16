@@ -172,6 +172,12 @@ namespace Numerics.Distributions
         private double[] _xValues = null!;
         private double[] _pValues = null!;
         private OrderedPairedData opd = null!;
+
+        /// <summary>The live X values, for snapshot comparison without a collection wrapper.</summary>
+        internal double[] XValuesForSnapshot => _xValues;
+
+        /// <summary>The live probability values, for snapshot comparison without a collection wrapper.</summary>
+        internal double[] ProbabilityValuesForSnapshot => _pValues;
         private bool _momentsComputed = false;
 
         /// <summary>The cached mode of the current data as a boxed double, or null; published as one reference.</summary>

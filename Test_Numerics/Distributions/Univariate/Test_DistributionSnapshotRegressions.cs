@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Numerics.Data;
 using Numerics.Data.Statistics;
 using Numerics.Distributions;
 
@@ -62,6 +63,74 @@ namespace Distributions.Univariate
                 Assert.IsNotNull(snapshot, distribution.GetType().Name + " must be capturable.");
                 Assert.IsTrue(snapshot.Matches(distribution), distribution.GetType().Name + " must match its own capture.");
             }
+        }
+
+        /// <summary>
+        /// A table is captured only when the owner asks for it. Every setting and every entry of both arrays, also one
+        /// changed in place, is part of the snapshot.
+        /// </summary>
+        [TestMethod]
+        public void Capture_Table_HoldsEverySettingAndEntry()
+        {
+            double[] x = [10, 20, 40], p = [0.1, 0.5, 0.9];
+            var table = new EmpiricalDistribution(x, p);
+            Assert.IsNull(DistributionSnapshot.TryCapture(table));
+            Assert.IsNull(DistributionSnapshot.TryCapture(new CompetingRisks([table, new Normal(20, 5)])));
+            Assert.IsNotNull(DistributionSnapshot.TryCapture(new CompetingRisks([table, new Normal(20, 5)]), allowTables: true));
+
+            var snapshot = DistributionSnapshot.TryCapture(table, allowTables: true)!;
+            Assert.IsTrue(snapshot.Matches(table));
+            Assert.IsTrue(snapshot.Matches(new EmpiricalDistribution([10, 20, 40], [0.1, 0.5, 0.9])));
+            Assert.IsFalse(snapshot.Matches(new EmpiricalDistribution([10, 20, 41], [0.1, 0.5, 0.9])));
+            Assert.IsFalse(snapshot.Matches(new EmpiricalDistribution([10, 20, 40], [0.1, 0.6, 0.9])));
+            Assert.IsFalse(snapshot.Matches(new EmpiricalDistribution([10, 20], [0.1, 0.5])));
+            table.XTransform = Transform.Logarithmic;
+            Assert.IsFalse(snapshot.Matches(table));
+            table.XTransform = Transform.None;
+            table.ProbabilityTransform = Transform.None;
+            Assert.IsFalse(snapshot.Matches(table));
+            table.ProbabilityTransform = Transform.NormalZ;
+            table.Extrapolation = ExtrapolationSides.Above;
+            Assert.IsFalse(snapshot.Matches(table));
+            table.Extrapolation = ExtrapolationSides.None;
+            Assert.IsTrue(snapshot.Matches(table));
+            table.XValuesForSnapshot[1] = 21;
+            Assert.IsFalse(snapshot.Matches(table));
+        }
+
+        /// <summary>
+        /// Dependent competing risks over a table answer as a new instance does after the table was changed.
+        /// </summary>
+        /// <param name="dependency">The dependency.</param>
+        [TestMethod]
+        [DataRow(Probability.DependencyType.PerfectlyPositive)]
+        [DataRow(Probability.DependencyType.PerfectlyNegative)]
+        public void DependentCompetingRisks_FollowAChangedTable(Probability.DependencyType dependency)
+        {
+            static EmpiricalDistribution Table() => new([10, 20, 40], [0.1, 0.5, 0.9]);
+            CompetingRisks Risks(EmpiricalDistribution t) => new([t, new Normal(20, 5)]) { MinimumOfRandomVariables = false, Dependency = dependency };
+            void Same(CompetingRisks expected, CompetingRisks actual)
+            {
+                foreach (double v in new[] { 12d, 18d, 25d, 33d })
+                {
+                    Assert.AreEqual(expected.CDF(v), actual.CDF(v));
+                    Assert.AreEqual(expected.PDF(v), actual.PDF(v));
+                }
+                Assert.AreEqual(expected.InverseCDF(0.7), actual.InverseCDF(0.7));
+            }
+
+            var table = Table();
+            var risks = Risks(table);
+            Same(Risks(Table()), risks);
+
+            table.ProbabilityTransform = Transform.None;
+            var changed = Table();
+            changed.ProbabilityTransform = Transform.None;
+            Same(Risks(changed), risks);
+
+            table.SetParameters([10d, 25d, 50d], [0.1, 0.5, 0.9]);
+            changed.SetParameters([10d, 25d, 50d], [0.1, 0.5, 0.9]);
+            Same(Risks(changed), risks);
         }
 
         /// <summary>

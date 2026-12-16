@@ -121,7 +121,7 @@ namespace Numerics.Distributions
             /// <returns>An immutable snapshot for an exact supported configuration, or <see langword="null"/> when the optimized path is not applicable.</returns>
             internal static DependentConfigurationCache? Capture(CompetingRisks owner)
             {
-                var state = DistributionSnapshot.TryCapture(owner);
+                var state = DistributionSnapshot.TryCapture(owner, allowTables: true);
                 if (state is null) return null;
                 var components = owner._distributions;
                 bool allExactWeibull = true;
