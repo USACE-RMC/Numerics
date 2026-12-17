@@ -755,6 +755,7 @@ COVERAGE: dict[str, Entry] = {
             'Count': 'count',
             'CurveSample': 'curve_sample',
             'Distribution': 'distribution',
+            'FromJson': Excluded('Experimental manual JSON path for serialization benchmarks; use to_xml/from_xml'),
             'GetEnumerator': '__iter__',
             'GetErrors': 'errors',
             'IndexOf': 'index_of',
@@ -773,6 +774,7 @@ COVERAGE: dict[str, Entry] = {
             'StrictX': 'strict_x',
             'StrictY': 'strict_y',
             'SuppressCollectionChanged': Excluded('collection-change notification for UI binding'),
+            'ToJson': Excluded('Experimental manual JSON path for serialization benchmarks; use to_xml/from_xml'),
             'Validate': 'validate',
             'ValidationTailProbability': 'validation_tail_probability',
         },
@@ -3822,6 +3824,8 @@ COVERAGE: dict[str, Entry] = {
     'Numerics.Utilities.String2DArrayConverter': Excluded('Utilities serialization converter'),
     'Numerics.Utilities.UncertainOrderedPairedDataConverter':
         Excluded('Utilities serialization converter; paired data XML round trip is to_xml'),
+    'Numerics.Utilities.UncertainOrderedPairedDataDirectConverter':
+        Excluded('Experimental serialization converter for the DTO comparison benchmark'),
     'Numerics.Utilities.UnivariateDistributionConverter':
         Excluded('Utilities serialization converter; XML round trip is to_xml'),
 }
