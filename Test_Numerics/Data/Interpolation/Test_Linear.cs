@@ -505,15 +505,16 @@ namespace Data.Interpolation
         }
 
         /// <summary>
-        /// A NormalZ y-transform with a table that reaches 1 has an infinite segment end in z: the node next to it
-        /// interpolates to its own value rather than NaN, and the inside of the segment to the limit 1.
+        /// A NormalZ y-transform with a table that reaches 1 uses the finite z of 1 - 1E-16 there: the node next to it
+        /// keeps its own value, and the inside of the segment lies on a line in z.
         /// </summary>
+        /// <remarks>Reference: mpmath at 40 digits, ncdf((ncdf⁻¹(0.7) + 8.209536151601387) / 2).</remarks>
         [TestMethod]
         public void Test_NormalZNodeNextToOne()
         {
             var linear = new Linear(new[] { 0d, 1d, 2d, 4d }, new[] { 0d, 0.2, 0.7, 1d }) { YTransform = Transform.NormalZ };
             Assert.AreEqual(0.7, linear.Interpolate(2d), 1E-15);
-            Assert.AreEqual(1d, linear.Interpolate(3d), 0d);
+            Assert.AreEqual(0.99999370085075102, linear.Interpolate(3d), 1E-14);
             Assert.AreEqual(0.2, linear.Interpolate(1d), 1E-15);
         }
 

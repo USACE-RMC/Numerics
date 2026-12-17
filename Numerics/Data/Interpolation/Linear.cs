@@ -136,7 +136,7 @@ namespace Numerics.Data
             {
                 y = y1 + (x - x1) / (x2 - x1) * (y2 - y1);
             }
-            // The NormalZ transform sends a value of 1 to +∞ (StandardZ(0) and Log10(0) stay finite).
+            // An infinite end of the segment has no linear formula; it takes its limit.
             if (double.IsNaN(y)) y = OrderedPairedData.InfiniteEndpointLimit(x, x1, x2, y1, y2);
             //
             if (YTransform == Transform.None)

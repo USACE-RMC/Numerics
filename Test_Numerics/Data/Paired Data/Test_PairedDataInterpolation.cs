@@ -633,17 +633,18 @@ namespace Data.PairedData
         }
 
         /// <summary>
-        /// The limit used where a NormalZ y-transform sends an end of a segment to +∞ (a value of 1) applies inside the
-        /// segment only: extrapolating beyond it is not defined and returns NaN. Here x = {1, 2, 3}, y = {1, 1, 0.5}, so the
-        /// last segment runs from +∞ to 0 in z and its extension to x = 4 has no single limit.
+        /// A value of 1 under a NormalZ y-transform is the finite z of 1 - 1E-16, so a segment that starts there
+        /// interpolates and extrapolates as any other. Here x = {1, 2, 3}, y = {1, 1, 0.5}: the last segment runs from
+        /// z = 8.2095 to 0, and its extension to x = 4 ends at z = -8.2095.
         /// </summary>
+        /// <remarks>Reference: mpmath at 40 digits, ncdf(8.209536151601387 / 2) and ncdf(-8.209536151601387).</remarks>
         [TestMethod]
-        public void Test_NormalZInfiniteEndExtrapolationIsUndefined()
+        public void Test_NormalZValueOfOneInterpolatesAndExtrapolates()
         {
             var opd = new OrderedPairedData(new[] { 1d, 2d, 3d }, new[] { 1d, 1d, 0.5 }, true, SortOrder.Ascending, false, SortOrder.Descending);
-            Assert.IsTrue(double.IsNaN(opd.GetYFromX(4d, Transform.None, Transform.NormalZ, ExtrapolationSides.Above)));
-            // Inside the segment the limit holds: 1 next to the infinite end, and the node values at the nodes.
-            Assert.AreEqual(1d, opd.GetYFromX(2.5, Transform.None, Transform.NormalZ), 0d);
+            Assert.AreEqual(1.1102230246251565E-16, opd.GetYFromX(4d, Transform.None, Transform.NormalZ, ExtrapolationSides.Above), 1E-26);
+            Assert.AreEqual(0.99997976396470978, opd.GetYFromX(2.5, Transform.None, Transform.NormalZ), 1E-14);
+            Assert.AreEqual(1d, opd.GetYFromX(2d, Transform.None, Transform.NormalZ), 2E-16);
             Assert.AreEqual(0.5, opd.GetYFromX(3d, Transform.None, Transform.NormalZ), 1E-15);
         }
 

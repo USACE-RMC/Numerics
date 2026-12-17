@@ -540,17 +540,19 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
-        /// At the probability endpoints the frequency factor is the Normal variate at and near zero skew: positive infinity
-        /// at probability one and <see cref="Normal.StandardZ(double)"/> of zero at probability zero.
+        /// At the probability endpoints the frequency factor is the Normal variate at and near zero skew, which is finite at
+        /// both ends. Away from zero skew it is finite at probability one too.
         /// </summary>
         [TestMethod]
         public void Test_FrequencyFactorKp_EndpointsNearZeroSkew()
         {
             foreach (double c in new[] { 0d, 1E-12, -1E-12, 5E-5, -5E-5, 9.99E-5, -9.99E-5 })
             {
-                Assert.AreEqual(double.PositiveInfinity, GammaDistribution.FrequencyFactorKp(c, 1d), $"skew {c}");
+                Assert.AreEqual(8.209536151601387, GammaDistribution.FrequencyFactorKp(c, 1d), 1E-12, $"skew {c}");
                 Assert.AreEqual(Normal.StandardZ(0d), GammaDistribution.FrequencyFactorKp(c, 0d), 0d, $"skew {c}");
             }
+            foreach (double c in new[] { -3d, -1d, 0.5, 2d, 3d })
+                Assert.IsTrue(Numerics.Tools.IsFinite(GammaDistribution.FrequencyFactorKp(c, 1d)), $"skew {c}");
         }
 
         /// <summary>

@@ -751,19 +751,17 @@ namespace Numerics.Distributions
         /// (versus 1.6E-4 with the exact term) for abs(skew) up to 0.5, 1.2E-2 (versus 2.0E-2) up to 1 and 0.68 (versus 0.93)
         /// up to 2, because the established term partly offsets the truncation after the sixth power. Its published source
         /// has not been verified, so it is treated as an empirically tuned coefficient.
-        /// For abs(skew) below 1E-4 the Normal variate is returned at probabilities zero and one as the endpoint limit.
+        /// For abs(skew) below 1E-4 the Normal variate is returned at probabilities zero and one.
         /// Large skew magnitude is capped at 9.75 before evaluating its powers. Negative
         /// skew uses the reflected probability and sign of the corresponding positive-skew approximation.
         /// The Cornish-Fisher coefficients and the Wilson-Hilferty constants for A, B and G are attributed to Hoshi and
         /// Burges (1981). They are documented as implemented and have not been checked against Kirby (1972), Kite (1977),
         /// Hoshi and Burges (1981), PeakFQ, HEC-SSP or Bulletin 17B/17C reference code.
         /// The frequency factor is an approximation by design and does not return the support limits of the gamma
-        /// distribution at the probability endpoints. At probability one it is positive infinity for zero skew and for
-        /// abs(skew) below 1E-4, not-a-number for abs(skew) from 1E-4 through 2, where the polynomial is evaluated at an
-        /// infinite Normal variate, and for abs(skew) above 2 the Wilson-Hilferty value: positive infinity for positive skew
-        /// and the clamped bound <c>-2/C</c> (with C capped at 9.75 in magnitude) for negative skew. At probability zero the
-        /// Normal variate is finite (about -38.4674), so the polynomial and the Wilson-Hilferty form are evaluated there;
-        /// for skew above 2 the Wilson-Hilferty clamp gives <c>-2/C</c>.
+        /// distribution at the probability endpoints. The Normal variate is finite there, about -38.4674 at zero and 8.2095 at
+        /// one, so the polynomial and the Wilson-Hilferty form are evaluated at those values. The Wilson-Hilferty clamp gives
+        /// <c>-2/C</c> (with C capped at 9.75 in magnitude) at probability zero for skew above 2 and at probability one for
+        /// skew below -2.
         /// </remarks>
         public static double FrequencyFactorKp(double skewness, double probability)
         {

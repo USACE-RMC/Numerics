@@ -712,13 +712,10 @@ namespace Numerics.Distributions
         /// <returns>The standard Normal variate, or NaN when the probability is NaN.</returns>
         /// <exception cref="ArgumentOutOfRangeException">The probability is less than zero or greater than one.</exception>
         /// <remarks>
-        /// The two ends are deliberately asymmetric. A probability of 0 is replaced by the smallest positive double,
-        /// <see cref="double.Epsilon"/> (2^-1074), so <c>StandardZ(0)</c> returns the finite lower end of about
-        /// -38.4674 (the standard Normal quantile of 2^-1074) rather than negative infinity; callers that map 0 onto
-        /// the Normal scale, such as probability-scale interpolation, rely on that finite value. A probability of 1
-        /// is replaced by <c>1 - double.Epsilon</c>, which rounds to exactly 1, so <c>StandardZ(1)</c> returns
-        /// positive infinity. The largest finite upper value, at the largest double below 1 (1 - 2^-53), is about
-        /// 8.2095.
+        /// Both ends are finite, so that callers that map 0 or 1 onto the Normal scale, such as probability-scale
+        /// interpolation, get a usable value. They are not symmetric. A probability of 0 is replaced by the smallest
+        /// positive double, <see cref="double.Epsilon"/> (2^-1074), and gives about -38.4674. A probability of 1 is
+        /// replaced by 1 - 1E-16, which is the largest double below 1 (1 - 2^-53), and gives about 8.2095.
         /// </remarks>
         public static double StandardZ(double probability)
         {
@@ -726,7 +723,7 @@ namespace Numerics.Distributions
             if (probability < 0.0d || probability > 1.0d)
                 throw new ArgumentOutOfRangeException("probability", "Probability must be between 0 and 1.");
             if (probability == 0) return r8_normal_01_cdf_inverse(double.Epsilon);
-            if (probability == 1) return r8_normal_01_cdf_inverse(1-double.Epsilon);
+            if (probability == 1) return r8_normal_01_cdf_inverse(1d - 1E-16);
             return r8_normal_01_cdf_inverse(probability);
         }
 

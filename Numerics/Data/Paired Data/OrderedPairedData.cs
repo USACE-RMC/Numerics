@@ -853,10 +853,9 @@ namespace Numerics.Data
         /// and a2 finite, and to 0 in the mirror case. The result is then b1 at f = 0 and b2 at f = 1, and inside the
         /// segment the infinite end when exactly one of b1 and b2 is infinite, as the linear form tends to it for every
         /// interior f. Outside the segment (f &lt; 0 or f > 1, an extrapolation), a segment that is infinite at both ends of
-        /// either coordinate with opposite signs, and a NaN input have no single limit and stay NaN. Of the transforms only
-        /// NormalZ produces an infinity, at a probability of 1 (StandardZ(1) is +∞); StandardZ(0) is finite, about −38.5,
-        /// and Log10 clamps its argument to 1E-16, so next to a probability of 0 the interpolation stays finite (about
-        /// 1E-86 inside the segment).
+        /// either coordinate with opposite signs, and a NaN input have no single limit and stay NaN. The transforms produce no
+        /// infinity for finite coordinates: StandardZ is finite at 0 (about −38.5) and at 1 (about 8.2), and Log10 clamps
+        /// its argument to 1E-16. Only an infinite coordinate of the data reaches this method.
         /// </remarks>
         internal static double InfiniteEndpointLimit(double a, double a1, double a2, double b1, double b2)
         {
@@ -890,8 +889,8 @@ namespace Numerics.Data
         /// <returns> The interpolated value.</returns>
         private double BaseInterpolate(double value, int index, bool givenX = true, Transform xTransform = Transform.None, Transform yTransform = Transform.None)
         {
-            // The NormalZ transform sends a probability of 1 to +∞ (StandardZ(0) and Log10(0) stay finite);
-            // InfiniteEndpointLimit then replaces the NaN of the linear formula by its limit inside the segment.
+            // An infinite coordinate gives NaN in the linear formula; InfiniteEndpointLimit replaces it by its limit
+            // inside the segment.
 
             double x = givenX ? value : 0, y = givenX ? 0 : value, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
             int lo = index, hi = index + 1;

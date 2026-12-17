@@ -888,11 +888,12 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
-        /// With the NormalZ probability transform a table that reaches p = 1 has a segment whose end is infinite in z
-        /// (StandardZ(1) is +∞): the CDF at the node next to it is the node's probability rather than NaN, and inside the
-        /// segment it is the limit 1. StandardZ(0) is finite, so a table that starts at p = 0 was already finite; its
-        /// nodes are checked too. Both x transforms behave the same.
+        /// With the NormalZ probability transform a table that reaches p = 1 uses the finite z of 1 - 1E-16 there: the CDF
+        /// at the node next to it is the node's probability, and inside the segment it lies on a line in z. A table that
+        /// starts at p = 0 is finite too, and its nodes are checked.
         /// </summary>
+        /// <remarks>Reference: mpmath at 40 digits, ncdf(q + w (8.209536151601387 - q)) with q = ncdf⁻¹(0.7) and w the place
+        /// of 3 between 2 and 4, 1/2 or log(3/2)/log(2).</remarks>
         [TestMethod]
         public void Test_NormalZNodeNextToCertainProbability()
         {
@@ -901,7 +902,7 @@ namespace Distributions.Univariate
                 var upper = new EmpiricalDistribution(new[] { 0d, 1d, 2d, 4d }, new[] { 0d, 0.2, 0.7, 1d }) { XTransform = xTransform, ProbabilityTransform = Transform.NormalZ };
                 Assert.AreEqual(0.2, upper.CDF(1d), 1E-15);
                 Assert.AreEqual(0.7, upper.CDF(2d), 1E-15);
-                Assert.AreEqual(1d, upper.CDF(3d), 0d);
+                Assert.AreEqual(xTransform == Transform.None ? 0.99999370085075102 : 0.99999974153050847, upper.CDF(3d), 1E-14);
                 Assert.AreEqual(1d, upper.CDF(4d), 0d);
                 Assert.AreEqual(2d, upper.InverseCDF(0.7), 1E-12);
 

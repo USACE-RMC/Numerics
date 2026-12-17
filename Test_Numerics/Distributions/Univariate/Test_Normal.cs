@@ -333,7 +333,7 @@ namespace Distributions.Univariate
         [DataRow(0.925d, 4609161892568753444L)]
         [DataRow(0.999999999999d, 4619606146584096420L)]
         [DataRow(0.9999999999999999d, 4620811176048912977L)]
-        [DataRow(1d, 9218868437227405312L)]
+        [DataRow(1d, 4620811176048912977L)]
         public void Test_StandardZ_PreservesBranchAndTailValues(double probability, long expectedBits)
         {
             Assert.AreEqual(expectedBits, BitConverter.DoubleToInt64Bits(Normal.StandardZ(probability)));
@@ -528,7 +528,7 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
-        /// StandardZ keeps a finite lower end at p = 0 and returns positive infinity at p = 1, as its remarks state.
+        /// StandardZ is finite at both ends: p = 0 is read as the smallest positive double and p = 1 as 1 - 1E-16.
         /// </summary>
         /// <remarks>Reference: mpmath 1.3.0 at 40 digits, the roots of ncdf(z) = 2^-1074 (-38.467405617144346) and of ncdf(-z) = 2^-53 (8.209536151601387).</remarks>
         [TestMethod]
@@ -536,8 +536,9 @@ namespace Distributions.Univariate
         {
             Assert.AreEqual(-38.467405617144346, Normal.StandardZ(0d), 1E-12);
             Assert.AreEqual(Normal.StandardZ(double.Epsilon), Normal.StandardZ(0d));
-            Assert.IsTrue(double.IsPositiveInfinity(Normal.StandardZ(1d)));
-            Assert.AreEqual(8.209536151601387, Normal.StandardZ(1d - Math.Pow(2d, -53)), 1E-12);
+            Assert.AreEqual(8.209536151601387, Normal.StandardZ(1d), 1E-12);
+            Assert.AreEqual(Normal.StandardZ(1d - Math.Pow(2d, -53)), Normal.StandardZ(1d));
+            Assert.AreEqual(Normal.StandardZ(1d - 1E-16), Normal.StandardZ(1d));
         }
 
         /// <summary>Asserts four moments to a relative tolerance, with the same tolerance as an absolute floor.</summary>
