@@ -237,6 +237,21 @@ for (int i = 0; i < xNew.Length; i++)
 
 Like the `Linear` class, `Bilinear` supports coordinate transforms (`X1Transform`, `X2Transform`, `YTransform`) for log-linear or probability-scale interpolation in 2D.
 
+Outside the grid each coordinate is held at its nearest edge. `X1Extrapolation` and `X2Extrapolation` extend the grid instead, each on the sides it names. An extended coordinate carries the boundary cells on as straight lines in the transform spaces, so along a row or column the result is that of `OrderedPairedData.GetYFromX` with the same `ExtrapolationSides`. Where both coordinates are extended, the extension is applied twice; the order does not matter.
+
+```cs
+using Numerics.Data;
+
+var grid = new Bilinear(new double[] { 100, 110 }, new double[] { 1, 2 }, new double[,] { { 10, 20 }, { 30, 60 } })
+{
+    X1Extrapolation = ExtrapolationSides.Above,
+    X2Extrapolation = ExtrapolationSides.Above
+};
+Console.WriteLine(grid.Interpolate(120, 1)); // 50, the first column extended
+Console.WriteLine(grid.Interpolate(120, 3)); // 150, both extended
+Console.WriteLine(grid.Interpolate(90, 1));  // 10, held: only Above is extended
+```
+
 **Applications:**
 - Image resizing
 - Terrain elevation maps

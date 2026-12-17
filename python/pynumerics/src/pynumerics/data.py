@@ -1146,8 +1146,9 @@ def _pair_overload(member: Any) -> Any:
 class Bilinear:
     """Bilinear interpolation on a rectangular grid (``Numerics.Data.Bilinear``).
 
-    Outside the grid the nearest edge or corner value is held. Arrays of points cross once
-    through ``Interpolate(IList<double>, IList<double>)``, with the scalar call's bits.
+    Outside the grid the nearest edge or corner value is held, unless ``x1_extrapolation`` or
+    ``x2_extrapolation`` extends the grid on that side. Arrays of points cross once through
+    ``Interpolate(IList<double>, IList<double>)``, with the scalar call's bits.
 
     Parameters
     ----------
@@ -1159,6 +1160,9 @@ class Bilinear:
         Order of both coordinates; default ascending.
     x1_transform, x2_transform, y_transform : Transform or str, optional
         Interpolation spaces; default none.
+    x1_extrapolation, x2_extrapolation : Extrapolation or str, optional
+        Sides on which the boundary cells are extended linearly in the interpolation spaces;
+        default none, which holds the edge values.
 
     Attributes
     ----------
@@ -1168,13 +1172,17 @@ class Bilinear:
 
     def __init__(self, x1: Any, x2: Any, y: Any, sort_order: SortOrder | str = SortOrder.ASCENDING,
                  x1_transform: Transform | str = Transform.NONE, x2_transform: Transform | str = Transform.NONE,
-                 y_transform: Transform | str = Transform.NONE) -> None:
+                 y_transform: Transform | str = Transform.NONE,
+                 x1_extrapolation: Extrapolation | str = Extrapolation.NONE,
+                 x2_extrapolation: Extrapolation | str = Extrapolation.NONE) -> None:
         data = _data()
         self.net = data.Bilinear(to_net_doubles(x1), to_net_doubles(x2), to_net_matrix(y),
                                  net_enum(data.SortOrder, sort_order))
         self.net.X1Transform = net_enum(data.Transform, x1_transform)
         self.net.X2Transform = net_enum(data.Transform, x2_transform)
         self.net.YTransform = net_enum(data.Transform, y_transform)
+        self.net.X1Extrapolation = net_enum(data.ExtrapolationSides, x1_extrapolation)
+        self.net.X2Extrapolation = net_enum(data.ExtrapolationSides, x2_extrapolation)
         self._interpolate = bind(self.net.Interpolate, 2)
         self._interpolate_list = _pair_overload(self.net.Interpolate)
 
@@ -1233,6 +1241,24 @@ class Bilinear:
     @y_transform.setter
     def y_transform(self, value: Transform | str) -> None:
         self.net.YTransform = net_enum(_data().Transform, value)
+
+    @property
+    def x1_extrapolation(self) -> Extrapolation:
+        """The sides of the x1-range on which the grid is extended."""
+        return Extrapolation(str(self.net.X1Extrapolation))
+
+    @x1_extrapolation.setter
+    def x1_extrapolation(self, value: Extrapolation | str) -> None:
+        self.net.X1Extrapolation = net_enum(_data().ExtrapolationSides, value)
+
+    @property
+    def x2_extrapolation(self) -> Extrapolation:
+        """The sides of the x2-range on which the grid is extended."""
+        return Extrapolation(str(self.net.X2Extrapolation))
+
+    @x2_extrapolation.setter
+    def x2_extrapolation(self, value: Extrapolation | str) -> None:
+        self.net.X2Extrapolation = net_enum(_data().ExtrapolationSides, value)
 
     def interpolate(self, x1: Any, x2: Any) -> Any:
         """Interpolate at points (``Interpolate``).

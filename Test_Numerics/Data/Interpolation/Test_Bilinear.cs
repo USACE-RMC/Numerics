@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Numerics.Data;
 
@@ -325,6 +326,129 @@ namespace Data.Interpolation
             Assert.AreEqual(929.65000, y, 1E-6);
 
         }
+
+        /// <summary>
+        /// Extends a small table by hand: at x1 = 120 the columns reach 50 and 100, so the value at x2 = 3 is 150. A side
+        /// that does not extrapolate stays at its edge.
+        /// </summary>
+        [TestMethod]
+        public void Test_Extrapolation_HandWorked()
+        {
+            Bilinear Table(ExtrapolationSides x1, ExtrapolationSides x2) => new Bilinear(new[] { 100d, 110d }, new[] { 1d, 2d }, new[,] { { 10d, 20d }, { 30d, 60d } }) { X1Extrapolation = x1, X2Extrapolation = x2 };
+
+            var both = Table(ExtrapolationSides.Both, ExtrapolationSides.Both);
+            Assert.AreEqual(50d, both.Interpolate(120d, 1d), 1E-12);
+            Assert.AreEqual(100d, both.Interpolate(120d, 2d), 1E-12);
+            Assert.AreEqual(75d, both.Interpolate(120d, 1.5), 1E-12);
+            Assert.AreEqual(150d, both.Interpolate(120d, 3d), 1E-12);
+            Assert.AreEqual(90d, both.Interpolate(110d, 3d), 1E-12);
+            Assert.AreEqual(0d, both.Interpolate(95d, 1d), 1E-12);
+            Assert.AreEqual(0d, both.Interpolate(95d, 0.5), 1E-12);
+
+            // One direction only: the other coordinate is held at its edge
+            Assert.AreEqual(100d, Table(ExtrapolationSides.Both, ExtrapolationSides.None).Interpolate(120d, 3d), 1E-12);
+            Assert.AreEqual(90d, Table(ExtrapolationSides.None, ExtrapolationSides.Both).Interpolate(120d, 3d), 1E-12);
+
+            // One side only
+            var above = Table(ExtrapolationSides.Above, ExtrapolationSides.Below);
+            Assert.AreEqual(50d, above.Interpolate(120d, 1d), 1E-12);
+            Assert.AreEqual(10d, above.Interpolate(90d, 1d), 1E-12);
+            Assert.AreEqual(60d, above.Interpolate(110d, 3d), 1E-12);
+            Assert.AreEqual(0d, above.Interpolate(110d, 0d), 1E-12);
+        }
+
+        /// <summary>
+        /// Along a row or column the extension is that of a curve: <see cref="OrderedPairedData"/> over the same values gives
+        /// the same result for every transform pair and side, in both sort orders, and the list overload the same bits.
+        /// </summary>
+        [TestMethod]
+        public void Test_Extrapolation_MatchesPairedDataAlongEachAxis()
+        {
+            var transforms = new[] { Transform.None, Transform.Logarithmic, Transform.NormalZ };
+            var sides = new[] { ExtrapolationSides.None, ExtrapolationSides.Below, ExtrapolationSides.Above, ExtrapolationSides.Both };
+            foreach (var order in new[] { SortOrder.Ascending, SortOrder.Descending })
+            {
+                double[] x1 = { 0.2, 0.3, 0.6 }, x2 = { 0.25, 0.5, 0.7, 0.8 };
+                if (order == SortOrder.Descending) { Array.Reverse(x1); Array.Reverse(x2); }
+                var y = new double[3, 4];
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 4; j++) y[i, j] = 0.1 + 0.5 * x1[i] + 0.3 * x2[j] * x2[j];
+                foreach (var xt in transforms)
+                    foreach (var yt in transforms)
+                        foreach (var side in sides)
+                        {
+                            var table = new Bilinear(x1, x2, y, order) { X1Transform = xt, X2Transform = xt, YTransform = yt, X1Extrapolation = side, X2Extrapolation = side };
+                            for (int j = 0; j < 4; j++)
+                            {
+                                var column = new OrderedPairedData(x1, new[] { y[0, j], y[1, j], y[2, j] }, true, order, false, SortOrder.None);
+                                foreach (double x in new[] { 0.05, 0.2, 0.25, 0.6, 0.9 })
+                                    Assert.AreEqual(column.GetYFromX(x, xt, yt, side), table.Interpolate(x, x2[j]), 1E-13, $"{order} {xt} {yt} {side} x1 {x} column {j}");
+                            }
+                            for (int i = 0; i < 3; i++)
+                            {
+                                var row = new OrderedPairedData(x2, new[] { y[i, 0], y[i, 1], y[i, 2], y[i, 3] }, true, order, false, SortOrder.None);
+                                foreach (double x in new[] { 0.1, 0.25, 0.75, 0.8, 0.95 })
+                                    Assert.AreEqual(row.GetYFromX(x, xt, yt, side), table.Interpolate(x1[i], x), 1E-13, $"{order} {xt} {yt} {side} x2 {x} row {i}");
+                            }
+
+                            // Both outside: the columns extended first, then the row they form
+                            var edge = new OrderedPairedData(x2, new double[] { 0, 1, 2, 3 }.Select(j => new OrderedPairedData(x1, new[] { y[0, (int)j], y[1, (int)j], y[2, (int)j] }, true, order, false, SortOrder.None).GetYFromX(0.9, xt, yt, side)).ToArray(), true, order, false, SortOrder.None);
+                            Assert.AreEqual(edge.GetYFromX(0.95, xt, yt, side), table.Interpolate(0.9, 0.95), 1E-12, $"{order} {xt} {yt} {side} corner");
+
+                            var a = new[] { 0.05, 0.9, 0.3, 0.9 };
+                            var b = new[] { 0.1, 0.5, 0.95, 0.95 };
+                            var list = table.Interpolate(a, b);
+                            for (int k = 0; k < a.Length; k++)
+                                Assert.AreEqual(BitConverter.DoubleToInt64Bits(table.Interpolate(a[k], b[k])), BitConverter.DoubleToInt64Bits(list[k]));
+                        }
+            }
+        }
+
+        /// <summary>
+        /// The extrapolation settings change nothing inside the table and at its edges: the same bits as without them. On a
+        /// held side the value stays the edge value.
+        /// </summary>
+        [TestMethod]
+        public void Test_Extrapolation_LeavesTheTableUnchanged()
+        {
+            var random = new Random(4711);
+            double[] x1 = { 1d, 3d, 10d }, x2 = { 2d, 5d, 6d, 20d };
+            var y = new double[3, 4];
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 4; j++) y[i, j] = 1d + 10d * random.NextDouble();
+            foreach (var transform in new[] { Transform.None, Transform.Logarithmic })
+            {
+                var held = new Bilinear(x1, x2, y) { X1Transform = transform, X2Transform = transform, YTransform = transform };
+                var extended = new Bilinear(x1, x2, y) { X1Transform = transform, X2Transform = transform, YTransform = transform, X1Extrapolation = ExtrapolationSides.Both, X2Extrapolation = ExtrapolationSides.Both };
+                for (int k = 0; k < 500; k++)
+                {
+                    double a = k < 3 ? x1[k] : 1d + 9d * random.NextDouble(), b = k < 4 ? x2[k] : 2d + 18d * random.NextDouble();
+                    Assert.AreEqual(BitConverter.DoubleToInt64Bits(held.Interpolate(a, b)), BitConverter.DoubleToInt64Bits(extended.Interpolate(a, b)));
+                }
+                var above = new Bilinear(x1, x2, y) { X1Transform = transform, X2Transform = transform, YTransform = transform, X1Extrapolation = ExtrapolationSides.Above };
+                Assert.AreEqual(BitConverter.DoubleToInt64Bits(held.Interpolate(0.5, 4d)), BitConverter.DoubleToInt64Bits(above.Interpolate(0.5, 4d)));
+                Assert.AreEqual(held.Interpolate(10d, 1d), above.Interpolate(10d, 1d), 0d);
+            }
+        }
+
+        /// <summary>
+        /// A value of 1 under the NormalZ y-transform is finite in z, so a table that reaches 1 gives a number at its own
+        /// nodes, between two such nodes, beyond its edges and between a value below 1 and a 1.
+        /// </summary>
+        /// <remarks>Reference: mpmath at 40 digits, ncdf(8.209536151601387 / 2) for the point halfway between 0.5 and 1.</remarks>
+        [TestMethod]
+        public void Test_NormalZValuesOfOneStayFinite()
+        {
+            var table = new Bilinear(new[] { 100d, 110d, 120d }, new[] { 1d, 2d, 3d }, new[,] { { 0.01, 0.1, 0.5 }, { 0.1, 0.5, 1d }, { 0.5, 1d, 1d } }) { YTransform = Transform.NormalZ };
+            foreach (double a in new[] { 90d, 100d, 105d, 110d, 115d, 120d, 130d })
+                foreach (double b in new[] { 0d, 1d, 1.5, 2d, 2.5, 3d, 4d })
+                    Assert.IsTrue(table.Interpolate(a, b) is >= 0d and <= 1d, $"({a}, {b})");
+            Assert.AreEqual(0.5, table.Interpolate(110d, 2d), 1E-15);
+            Assert.AreEqual(1d, table.Interpolate(130d, 2.5), 2E-16);
+            Assert.AreEqual(0.99997976396470978, table.Interpolate(110d, 2.5), 1E-14);
+            Assert.AreEqual(0.99997976396470978, table.Interpolate(130d, 1.5), 1E-14);
+        }
+
         /// <summary>
         /// Verifies guarded logarithmic transforms for zero and sub-floor coordinates and ordinates.
         /// </summary>

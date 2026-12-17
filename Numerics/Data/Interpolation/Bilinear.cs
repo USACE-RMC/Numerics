@@ -21,6 +21,14 @@ namespace Numerics.Data
     /// interpolation is performed in one direction, and then again in another. 
     /// </para>
     /// <para>
+    /// Outside the table each coordinate is held at its nearest edge, so the nearest edge or corner value is returned, unless
+    /// <see cref="X1Extrapolation"/> or <see cref="X2Extrapolation"/> asks for that side to be extrapolated. An extrapolated
+    /// coordinate extends the boundary cells linearly in the transform spaces: every row or column is extended as
+    /// <see cref="OrderedPairedData.GetYFromX(double, Transform, Transform, ExtrapolationSides)"/> extends a curve, and the
+    /// result is interpolated across them. When both coordinates are extrapolated the extension is applied twice, and the
+    /// order of the two does not matter.
+    /// </para>
+    /// <para>
     ///     Methods are designed to be compatible with the VBA Macro 'Interpolate Version 2.0.0' November 2017, USACE Risk Management Center
     /// </para>
     /// <para>
@@ -110,6 +118,24 @@ namespace Numerics.Data
         public Transform YTransform { get; set; } = Transform.None;
 
         /// <summary>
+        /// The sides of the x1-range on which an out-of-range value extends the table rather than taking the edge row. Default = None.
+        /// </summary>
+        /// <remarks>
+        /// Sides are defined in value space regardless of the sort order: Below is beyond the minimum x1 and Above beyond the
+        /// maximum. The extension is linear in the transform spaces, so it is unbounded without a y-transform: a caller that
+        /// holds a bounded quantity such as a probability must clamp the result or use the NormalZ y-transform. The value must
+        /// lie in the domain of the x1-transform: NormalZ throws outside the unit interval, and Logarithmic returns NaN for
+        /// negative values and treats values below 1E-16 as 1E-16.
+        /// </remarks>
+        public ExtrapolationSides X1Extrapolation { get; set; } = ExtrapolationSides.None;
+
+        /// <summary>
+        /// The sides of the x2-range on which an out-of-range value extends the table rather than taking the edge column. Default = None.
+        /// </summary>
+        /// <remarks>The rules are those of <see cref="X1Extrapolation"/>, along the second coordinate.</remarks>
+        public ExtrapolationSides X2Extrapolation { get; set; } = ExtrapolationSides.None;
+
+        /// <summary>
         /// The sort order of the x1-values, either ascending or descending. Default = Ascending. 
         /// </summary>
         public SortOrder SortOrder { get; private set; } = SortOrder.Ascending;
@@ -143,8 +169,15 @@ namespace Numerics.Data
         /// </summary>
         /// <param name="x1">The x1-value to interpolate.</param>
         /// <param name="x2">The x2-value to interpolate.</param>
-        public double Interpolate(double x1, double x2)
+        /// <returns>The interpolated value; outside the table the edge value, or the extended value on a side that extrapolates.</returns>
+        public virtual double Interpolate(double x1, double x2)
         {
+            if ((X1Extrapolation | X2Extrapolation) != ExtrapolationSides.None)
+            {
+                bool extend1 = IsExtrapolated(x1, X1Values, X1Extrapolation), extend2 = IsExtrapolated(x2, X2Values, X2Extrapolation);
+                if (extend1 || extend2) return Extrapolate(x1, x2, extend1, extend2);
+            }
+
             // Handle edge cases where x1 and/or x2 are out of range. 
             // Both out of range
             if ((SortOrder == SortOrder.Ascending && x1 < X1Values[0] && x2 < X2Values[0]) ||
@@ -252,6 +285,90 @@ namespace Numerics.Data
             }
 
             return y;
+        }
+
+        /// <summary>
+        /// Determines whether a coordinate lies beyond its range on a side that extrapolates.
+        /// </summary>
+        /// <param name="x">The coordinate.</param>
+        /// <param name="values">The coordinate's table values.</param>
+        /// <param name="sides">The sides that extrapolate.</param>
+        /// <returns>True when the coordinate is extrapolated; false inside the range, at its ends and on a held side.</returns>
+        private bool IsExtrapolated(double x, double[] values, ExtrapolationSides sides)
+        {
+            int last = values.Length - 1;
+            double minimum = SortOrder == SortOrder.Ascending ? values[0] : values[last];
+            double maximum = SortOrder == SortOrder.Ascending ? values[last] : values[0];
+            return (x < minimum && (sides & ExtrapolationSides.Below) != 0) || (x > maximum && (sides & ExtrapolationSides.Above) != 0);
+        }
+
+        /// <summary>
+        /// Evaluates the table where at least one coordinate is extrapolated. A coordinate that is not extrapolated is
+        /// interpolated inside its range and held at its nearest edge outside it.
+        /// </summary>
+        /// <param name="x1">The x1-value.</param>
+        /// <param name="x2">The x2-value.</param>
+        /// <param name="extend1">Whether x1 is extrapolated.</param>
+        /// <param name="extend2">Whether x2 is extrapolated.</param>
+        /// <returns>The value of the extended table.</returns>
+        private double Extrapolate(double x1, double x2, bool extend1, bool extend2)
+        {
+            int i = Locate(ref x1, X1Values, X1LI, extend1), j = Locate(ref x2, X2Values, X2LI, extend2);
+            double t = Fraction(x1, X1Values[i], X1Values[i + 1], X1Transform);
+            double u = Fraction(x2, X2Values[j], X2Values[j + 1], X2Transform);
+
+            // Along x1 on both sides of the cell, then along x2
+            double start = ToTransform(YValues[i, j], YTransform), end = ToTransform(YValues[i, j + 1], YTransform);
+            start += t * (ToTransform(YValues[i + 1, j], YTransform) - start);
+            end += t * (ToTransform(YValues[i + 1, j + 1], YTransform) - end);
+            double y = start + u * (end - start);
+
+            if (YTransform == Transform.Logarithmic) return Math.Pow(10d, y);
+            return YTransform == Transform.NormalZ ? Normal.StandardCDF(y) : y;
+        }
+
+        /// <summary>
+        /// Finds the cell of a coordinate: the boundary cell when the coordinate is extrapolated or held at an edge.
+        /// </summary>
+        /// <param name="x">The coordinate; replaced by the edge value when it is held there.</param>
+        /// <param name="values">The coordinate's table values.</param>
+        /// <param name="search">The interpolator that searches the values.</param>
+        /// <param name="extend">Whether the coordinate is extrapolated.</param>
+        /// <returns>The index of the first value of the cell.</returns>
+        private int Locate(ref double x, double[] values, Linear search, bool extend)
+        {
+            int last = values.Length - 1;
+            bool beforeFirst = SortOrder == SortOrder.Ascending ? x < values[0] : x > values[0];
+            bool afterLast = SortOrder == SortOrder.Ascending ? x > values[last] : x < values[last];
+            if (beforeFirst == false && afterLast == false) return search.Search(x);
+            if (extend == false) x = beforeFirst ? values[0] : values[last];
+            return beforeFirst ? 0 : last - 1;
+        }
+
+        /// <summary>
+        /// Returns the place of a coordinate in a cell, in transform space: 0 at its first value and 1 at its second.
+        /// </summary>
+        /// <param name="x">The coordinate.</param>
+        /// <param name="first">The first value of the cell.</param>
+        /// <param name="second">The second value of the cell.</param>
+        /// <param name="transform">The transform of the coordinate.</param>
+        /// <returns>The place in the cell; below 0 or above 1 outside it.</returns>
+        private static double Fraction(double x, double first, double second, Transform transform)
+        {
+            double start = ToTransform(first, transform);
+            return (ToTransform(x, transform) - start) / (ToTransform(second, transform) - start);
+        }
+
+        /// <summary>
+        /// Applies an interpolation transform to a value.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <param name="transform">The transform.</param>
+        /// <returns>The value in transform space.</returns>
+        private static double ToTransform(double value, Transform transform)
+        {
+            if (transform == Transform.Logarithmic) return Tools.Log10(value);
+            return transform == Transform.NormalZ ? Normal.StandardZ(value) : value;
         }
     }
 }

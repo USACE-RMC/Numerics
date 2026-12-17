@@ -112,6 +112,25 @@ def test_bilinear_in_log_space_and_its_settings() -> None:
         data.Bilinear(x1, x2, y.T)
 
 
+def test_bilinear_extrapolation_matches_the_scipy_linear_extension() -> None:
+    # Arrange
+    x1, x2 = np.array([0.0, 1.0, 2.5, 4.0]), np.array([10.0, 20.0, 35.0])
+    y = np.add.outer(x1**2, np.sqrt(x2)) * np.add.outer(x1, x2)
+    grid = data.Bilinear(x1, x2, y, x1_extrapolation="both", x2_extrapolation="both")
+    points = np.random.default_rng(3).uniform([-2.0, 0.0], [6.0, 50.0], (200, 2))
+    oracle = interpolate.RegularGridInterpolator((x1, x2), y, bounds_error=False, fill_value=None)
+    # Act
+    values = grid(points[:, 0], points[:, 1])
+    grid.x1_extrapolation = "above"
+    grid.x2_extrapolation = "none"
+    held = grid(points[:, 0], points[:, 1])
+    # Assert
+    np.testing.assert_allclose(values, oracle(points), rtol=1e-11, atol=1e-11)
+    clipped = np.column_stack([np.maximum(points[:, 0], 0), np.clip(points[:, 1], 10, 35)])
+    np.testing.assert_allclose(held, oracle(clipped), rtol=1e-11, atol=1e-11)
+    assert grid.x1_extrapolation.value == "Above" and grid.x2_extrapolation.value == "None"
+
+
 def test_linear_transforms_match_numpy_interp_in_the_transformed_spaces() -> None:
     # Arrange
     p = np.array([0.01, 0.1, 0.5, 0.9, 0.99])
