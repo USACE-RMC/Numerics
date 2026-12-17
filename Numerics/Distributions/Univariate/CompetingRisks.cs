@@ -1016,13 +1016,57 @@ namespace Numerics.Distributions
                 }
                 catch (Exception)
                 {
-                    // If the root finder fails, create an empirical CDF
-                    if (_empiricalCDFCreated == false)
-                        CreateEmpiricalCDF();
-                    x = _empiricalCDF.InverseCDF(probability);
+                    // The quantiles of the components do not always bracket the one of the combination. Under the maximum
+                    // rule it lies above them all, and a table that holds a probability has no quantile beyond it.
+                    if (TrySolveBetweenLimits(probability, out double solved, out double lowest, out double highest))
+                    {
+                        x = solved;
+                        min = Math.Min(min, lowest);
+                        max = Math.Max(max, highest);
+                    }
+                    else
+                    {
+                        // If the root finder fails, create an empirical CDF
+                        if (_empiricalCDFCreated == false)
+                            CreateEmpiricalCDF();
+                        x = _empiricalCDF.InverseCDF(probability);
+                    }
                 }
             }
             return x < min ? min : x > max ? max : x;
+        }
+
+        /// <summary>
+        /// Solves the inverse CDF between the extreme quantiles of the components.
+        /// </summary>
+        /// <param name="probability">Probability between 0 and 1.</param>
+        /// <param name="x">The quantile, when solved.</param>
+        /// <param name="lowest">The lowest of the components' quantiles at 1E-16.</param>
+        /// <param name="highest">The highest of the components' quantiles at 1 - 1E-16.</param>
+        /// <returns><see langword="true"/> when the quantile lies between the two limits or at one of them.</returns>
+        /// <remarks>A probability the combination does not reach between the limits has the nearer limit as its
+        /// quantile. These are the limits of the table <see cref="CreateEmpiricalCDF"/> builds.</remarks>
+        private bool TrySolveBetweenLimits(double probability, out double x, out double lowest, out double highest)
+        {
+            x = double.NaN;
+            lowest = _distributions.Min(d => d.InverseCDF(1E-16));
+            highest = _distributions.Max(d => d.InverseCDF(1 - 1E-16));
+            if (!Tools.IsFinite(lowest) || !Tools.IsFinite(highest) || !(lowest < highest)) return false;
+            double low = lowest, width = highest - lowest;
+            if (!Tools.IsFinite(width)) return false;
+            if (!(CDF(lowest) < probability)) { x = lowest; return true; }
+            if (!(CDF(highest) > probability)) { x = highest; return true; }
+            try
+            {
+                double Residual(double t) => probability <= .5 ? LogCDF(low + width * t) - Math.Log(probability)
+                    : LogCCDF(low + width * t) - Tools.Log1p(-probability);
+                x = low + width * Brent.Solve(Residual, 0, 1, 1E-6 / Math.Max(1, width), 100, true);
+                return Tools.IsFinite(x);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         /// <summary>

@@ -1358,6 +1358,54 @@ namespace Distributions.Univariate
             return x < risks.Minimum ? risks.Minimum : x > risks.Maximum ? risks.Maximum : x;
         }
 
+        /// <summary>
+        /// Test that the inverse CDF is solved where the quantile of the combination lies beyond the quantiles
+        /// of all components at the same probability, as it does under the maximum rule above the last rows of
+        /// two tables that extrapolate.
+        /// </summary>
+        [TestMethod]
+        public void Test_InverseCDF_BeyondTheComponentQuantiles_IsSolved()
+        {
+            var a = new EmpiricalDistribution(new[] { 10d, 20d, 30d }, new[] { 0.1, 0.5, 0.9 }) { Extrapolation = ExtrapolationSides.Both };
+            var b = new EmpiricalDistribution(new[] { 12d, 24d, 36d }, new[] { 0.1, 0.5, 0.9 }) { Extrapolation = ExtrapolationSides.Both };
+            var risks = new CompetingRisks(new UnivariateDistributionBase[] { a, b }) { MinimumOfRandomVariables = false };
+            var same = new CompetingRisks(new UnivariateDistributionBase[] { a.Clone(), a.Clone() }) { MinimumOfRandomVariables = false };
+            double before = risks.InverseCDF(0.3);
+
+            foreach (double p in new[] { 0.85, 0.89, 0.91, 0.95, 0.999 })
+                Assert.AreEqual(p, risks.CDF(risks.InverseCDF(p)), 1E-6, $"maximum of two tables at {p}");
+            // The maximum of two equal variables is at or below x with the square of the probability.
+            Assert.AreEqual(a.InverseCDF(Math.Sqrt(0.85)), same.InverseCDF(0.85), 1E-5);
+            // No table took over: a quantile solved before is solved the same way afterwards.
+            Assert.AreEqual(before, risks.InverseCDF(0.3));
+
+            var lowest = new CompetingRisks(new UnivariateDistributionBase[] { a.Clone(), b.Clone() }) { MinimumOfRandomVariables = true };
+            foreach (double p in new[] { 0.001, 0.05, 0.09, 0.11, 0.15 })
+                Assert.AreEqual(p, lowest.CDF(lowest.InverseCDF(p)), 1E-6, $"minimum of two tables at {p}");
+        }
+
+        /// <summary>
+        /// Test that the inverse CDF does not fall above the highest probability a combination reaches. A table
+        /// that ends at 0.95 and holds it gives the maximum of the two variables no higher probability, so every
+        /// higher probability has the upper limit as its quantile.
+        /// </summary>
+        [TestMethod]
+        public void Test_InverseCDF_AboveTheReachOfATableThatHolds_DoesNotFall()
+        {
+            var table = new EmpiricalDistribution(new[] { 20000d, 50000d, 76585d }, new[] { 0.5, 0.9, 0.95 });
+            var risks = new CompetingRisks(new UnivariateDistributionBase[] { table, new Normal(58d, 4d) }) { MinimumOfRandomVariables = false };
+
+            double previous = double.NegativeInfinity;
+            foreach (double p in new[] { 0.6, 0.9, 0.94, 0.9499, 0.951, 0.99, 0.999999, 1d - 1E-12 })
+            {
+                double x = risks.InverseCDF(p);
+                Assert.IsGreaterThanOrEqualTo(previous, x, $"the quantile falls at {p}");
+                previous = x;
+            }
+            Assert.AreEqual(76585d, risks.InverseCDF(0.951));
+            Assert.AreEqual(0.94, risks.CDF(risks.InverseCDF(0.94)), 1E-6);
+        }
+
         /// <summary>A Weibull reporting fixed support bounds, for exercising bound combination rules.</summary>
         private sealed class BoundedWeibull : Weibull
         {
