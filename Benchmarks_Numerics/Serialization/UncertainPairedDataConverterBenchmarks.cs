@@ -1,50 +1,77 @@
 /*
-Benchmark results, 2026-12-03: fully manual deserialization used 25-27% less time
-and allocated 13-19% fewer bytes than the DTO path. Manual serialization had only
-small timing gains at 100 and 1000 ordinates, with substantially more allocations.
-Direct collection conversion did not consistently improve on the DTO. All three
-strategies retain the existing distribution converter, list ownership, and validation.
-DTO/direct use attributed ordinate serialization; manual reads/writes ordinates
-directly and matches property names without allocating strings.
+Benchmark results, 2026-12-17: 72 cases cover 1/10/100/1000 curves per batch,
+10/100/1000 ordinates per curve, and three strategies for reading and writing.
+Each invocation processes separate JSON strings sequentially and retains the
+batch results. Time and managed allocations below are per batch, not per curve;
+allocations are total bytes allocated, not peak live memory. 1 MiB = 1,048,576 bytes.
 
-Mean time is elapsed microseconds per call; memory is managed bytes allocated per
-call, not peak live memory. All columns are from the same 18-case benchmark run.
+Largest batch: 1000 curves x 1000 ordinates (one million ordinates).
+Operation   | Strategy | Elapsed ms | CPU ms* | Allocated MiB
+Deserialize | DTO      |    1042.76 |    1047 |        406.23
+Deserialize | Direct   |    1031.63 |    1031 |        406.54
+Deserialize | Manual   |     810.42 |     792 |        352.34
+Serialize   | DTO      |     353.06 |     349 |        168.31
+Serialize   | Direct   |     368.03 |     375 |        168.27
+Serialize   | Manual   |     354.91 |     370 |        259.60
 
-Operation   | Ordinates | DTO us  | Direct us | Manual us | DTO bytes | Direct bytes | Manual bytes
-Deserialize |        10 |   9.797 |    10.119 |     7.190 |     5,184 |        5,512 |        4,184
-Deserialize |       100 |  86.821 |    89.167 |    64.822 |    44,472 |       44,800 |       38,256
-Deserialize |      1000 | 872.133 |   870.026 |   654.382 |   425,952 |      426,280 |      369,336
-Serialize   |        10 |   3.749 |     4.151 |     3.827 |     2,384 |        2,336 |        8,544
-Serialize   |       100 |  34.646 |    34.188 |    33.613 |    17,864 |       17,816 |       34,832
-Serialize   |      1000 | 392.166 |   393.864 |   377.407 |   176,295 |      176,247 |      272,023
+Manual reading saves 22% elapsed time and 13% allocations versus DTO at the largest
+batch. Across the requested 10/100/1000-curve batches, read savings are 15-28% in
+elapsed time and 13-19% in allocations. Manual writing has no consistent timing
+advantage and allocates 54-256% more than DTO. Direct conversion has no consistent
+performance advantage over DTO.
 
-Manual read savings versus DTO: 2.608/22.000/217.751 us (26.6/25.3/25.0%) and
-1,000/6,216/56,616 bytes (19.3/14.0/13.3%) at 10/100/1000 ordinates. Manual write
-time changes are +2.1/-3.0/-3.8%, with allocation increases of 258.4/95.0/54.3%.
-The manual writer uses Utf8JsonWriter over MemoryStream, retaining writer/stream
-buffers in addition to the returned string. The input UTF-8 byte array is included
-in manual read allocations. There are no intermediate per-ordinate JSON strings.
+Scaling at 1000 ordinates per curve:
+Curves | DTO read ms | Direct read ms | Manual read ms
+    10 |        9.03 |           8.75 |           7.02
+   100 |      103.44 |         101.95 |          82.93
+  1000 |     1042.76 |        1031.63 |         810.42
+A 100x increase in curve count increases read time 115-118x, write time 94-106x,
+and allocations approximately 100x for all strategies. Gen2 collections occur
+in the largest read batches; the measurements do not isolate their timing cost.
 
-Direct conversion saves 48 bytes on writing and adds 328 bytes on reading, where
-it allocates outer property-name strings. At 1000 ordinates DTO/direct timing
-confidence intervals overlap for both operations; manual/DTO write intervals also
-overlap at 10. From 100 to 1000 ordinates, read time grows 9.8-10.1x and allocations
-9.5-9.7x across strategies, consistent with linear scaling. Write time grows
-11.2-11.5x, with Gen2 collections at 1000 ordinates for all three strategies.
+Why DTO and direct allocations are similar:
+The DTO copies scalar settings and references the existing ordinate list; it does
+not copy the list, ordinates, or distributions. Its wrapper adds only 48 bytes per
+curve when writing: about 47 KiB across 1000 curves, or 0.03% of the largest DTO
+write allocation. Both paths use JsonSerializer's pooled output buffers, and
+share the distribution converter and attributed ordinate serialization.
 
-BenchmarkDotNet 0.15.8; Release, .NET 10.0.9 x64, Windows 11; concurrent workstation
-GC; one launch, five warmups, fifteen measurement iterations per case. CPU model
-was not detected and the power plan could not be changed. These are warm-cache
-microbenchmarks, not CPU-counter measurements. Fixture: X=i, Y=Normal(10*i,1),
-strict ascending X/Y, default NaN tail probability. Valid curves require a full
-validation pass. Each operation uses a JSON string; setup verifies identical JSON
-and reconstruction outside the timed work. No benchmark runs overlap.
+Why direct reading allocates slightly more than DTO reading:
+The direct converter calls reader.GetString() for outer property names. These
+strings outweigh the saved DTO wrapper, adding about 328 bytes per curve overall.
+Direct writing allocates slightly LESS than DTO writing; the substantially larger
+write allocations belong to the fully manual method.
+
+Why manual writing allocates more:
+Each ToJson() creates a Utf8JsonWriter over a new MemoryStream. The writer's own
+byte buffer and the stream's backing array are allocated in addition to the final
+string, with replacement arrays as buffers grow. JsonSerializer instead reuses
+pooled output buffers. This per-curve overhead repeats throughout the batch and
+is proportionally largest for small curves. The DTO/direct paths reference the
+same list; the manual path does not create intermediate per-ordinate JSON strings.
+Manual reading matches ordinate property names without allocating strings, while
+its input UTF-8 byte array is included in the reported allocations.
+
+BenchmarkDotNet 0.15.8; Release, .NET 10.0.11 x64, SDK 10.0.400, Windows 11;
+AMD EPYC 9654, 8 logical cores reported; concurrent workstation GC. One launch,
+five warmups and fifteen measurement iterations per case; full run: 21m 18s.
+Fixture: X=i, Y=Normal(10*i+curveIndex,1), strict ascending X/Y, default NaN tail
+probability. Setup checks identical JSON and reconstructed values outside timed
+work. Results are warm-cache measurements; benchmark runs do not overlap.
+* CPU times are approximate, from a separate Process.TotalProcessorTime probe
+with at least 0.5s warmup and 2s measurement per case, not BenchmarkDotNet means.
+The Release build succeeds; NuGet reports existing System.Text.Json 10.0.1
+vulnerability warnings. Dependency versions were unchanged for this measurement.
 
 Run: dotnet run -c Release --project Benchmarks_Numerics -- --filter
      '*UncertainPairedDataConverterBenchmarks*' --artifacts
-     BenchmarkDotNet.Artifacts/uopd-three-strategies
-Raw reports: BenchmarkDotNet.Artifacts/uopd-three-strategies/results/
-             Benchmarks_Numerics.Serialization.UncertainPairedDataConverterBenchmarks-report-*
+     BenchmarkDotNet.Artifacts/uopd-batches-20261217
+Local reports: BenchmarkDotNet.Artifacts/uopd-batches-20261217/results/
+               Benchmarks_Numerics.Serialization.UncertainPairedDataConverterBenchmarks-report-*
+Local charts:  BenchmarkDotNet.Artifacts/uopd-batches-20261217/{scaling,allocations}.png
+Local CPU probe and results: BenchmarkDotNet.Artifacts/uopd-batches-20261217/
+Artifacts are ignored by Git. These measurements favor DTO writing and manual
+reading; they do not establish a performance reason to retain the direct converter.
 */
 using System.Text.Json;
 using BenchmarkDotNet.Attributes;
@@ -57,8 +84,9 @@ using Numerics.Utilities;
 namespace Benchmarks_Numerics.Serialization
 {
     /// <summary>
-    /// Compares the collection DTO, direct converter, and fully manual JSON methods.
+    /// Compares the collection DTO, direct converter, and fully manual JSON methods for batches of curves.
     /// </summary>
+    /// <remarks>Each invocation processes the entire batch as separate JSON strings. Time and allocations are per batch.</remarks>
     [MemoryDiagnoser]
     [JsonExporterAttribute.Full]
     [SimpleJob(launchCount: 1, warmupCount: 5, iterationCount: 15)]
@@ -68,12 +96,16 @@ namespace Benchmarks_Numerics.Serialization
     {
         private readonly JsonSerializerOptions _dtoOptions = new();
         private readonly JsonSerializerOptions _directOptions = new();
-        private UncertainOrderedPairedData _data = null!;
-        private string _json = string.Empty;
+        private UncertainOrderedPairedData[] _data = null!;
+        private string[] _json = null!;
 
-        /// <summary>The number of normally distributed ordinates.</summary>
+        /// <summary>The number of normally distributed ordinates per curve.</summary>
         [Params(10, 100, 1000)]
         public int Ordinates { get; set; }
+
+        /// <summary>The number of curves processed per invocation.</summary>
+        [Params(1, 10, 100, 1000)]
+        public int Curves { get; set; }
 
         /// <summary>
         /// Creates valid curves and verifies identical JSON and reconstructed values outside the timed operations.
@@ -83,62 +115,97 @@ namespace Benchmarks_Numerics.Serialization
         {
             _dtoOptions.Converters.Add(new UncertainOrderedPairedDataConverter());
             _directOptions.Converters.Add(new UncertainOrderedPairedDataDirectConverter());
-            var x = new double[Ordinates];
-            var y = new UnivariateDistributionBase[Ordinates];
-            for (int i = 0; i < Ordinates; i++)
+            _data = new UncertainOrderedPairedData[Curves];
+            _json = new string[Curves];
+            for (int curve = 0; curve < Curves; curve++)
             {
-                x[i] = i;
-                y[i] = new Normal(i * 10, 1);
+                var x = new double[Ordinates];
+                var y = new UnivariateDistributionBase[Ordinates];
+                for (int i = 0; i < Ordinates; i++)
+                {
+                    x[i] = i;
+                    y[i] = new Normal(i * 10 + curve, 1);
+                }
+                _data[curve] = new UncertainOrderedPairedData(x, y, true, SortOrder.Ascending,
+                    true, SortOrder.Ascending, UnivariateDistributionType.Normal);
+                _json[curve] = JsonSerializer.Serialize(_data[curve], _dtoOptions);
+                if (_json[curve] != JsonSerializer.Serialize(_data[curve], _directOptions) || _json[curve] != _data[curve].ToJson())
+                    throw new InvalidOperationException("The strategies produced different JSON.");
+                foreach (var options in new[] { _dtoOptions, _directOptions })
+                {
+                    ValidateRestored(JsonSerializer.Deserialize<UncertainOrderedPairedData>(_json[curve], options), curve);
+                }
+                ValidateRestored(UncertainOrderedPairedData.FromJson(_json[curve]), curve);
             }
-            _data = new UncertainOrderedPairedData(x, y, true, SortOrder.Ascending,
-                true, SortOrder.Ascending, UnivariateDistributionType.Normal);
-            _json = JsonSerializer.Serialize(_data, _dtoOptions);
-            if (_json != JsonSerializer.Serialize(_data, _directOptions) || _json != _data.ToJson())
-                throw new InvalidOperationException("The strategies produced different JSON.");
-            foreach (var options in new[] { _dtoOptions, _directOptions })
-            {
-                ValidateRestored(JsonSerializer.Deserialize<UncertainOrderedPairedData>(_json, options));
-            }
-            ValidateRestored(UncertainOrderedPairedData.FromJson(_json));
         }
 
-        private void ValidateRestored(UncertainOrderedPairedData? restored)
+        private void ValidateRestored(UncertainOrderedPairedData? restored, int curve)
         {
-            if (restored is null || !restored.IsValid || restored.Count != Ordinates || restored != _data
+            if (restored is null || !restored.IsValid || restored.Count != Ordinates || restored != _data[curve]
                 || !restored.StrictX || !restored.StrictY || restored.OrderX != SortOrder.Ascending
                 || restored.OrderY != SortOrder.Ascending || restored.Distribution != UnivariateDistributionType.Normal
                 || restored.AllowDifferentDistributionTypes || !double.IsNaN(restored.ValidationTailProbability))
                 throw new InvalidOperationException("The reconstructed curve does not match the fixture.");
         }
 
-        /// <summary>Serializes to a JSON string through the collection DTO.</summary>
-        /// <returns>The JSON string.</returns>
+        /// <summary>Serializes each curve through the collection DTO.</summary>
+        /// <returns>The batch of JSON strings.</returns>
         [Benchmark(Baseline = true), BenchmarkCategory("Serialize")]
-        public string SerializeDto() => JsonSerializer.Serialize(_data, _dtoOptions);
+        public string[] SerializeDto()
+        {
+            var result = new string[Curves];
+            for (int i = 0; i < Curves; i++) result[i] = JsonSerializer.Serialize(_data[i], _dtoOptions);
+            return result;
+        }
 
-        /// <summary>Serializes to a JSON string through direct property writes.</summary>
-        /// <returns>The JSON string.</returns>
+        /// <summary>Serializes each curve through direct property writes.</summary>
+        /// <returns>The batch of JSON strings.</returns>
         [Benchmark, BenchmarkCategory("Serialize")]
-        public string SerializeDirect() => JsonSerializer.Serialize(_data, _directOptions);
+        public string[] SerializeDirect()
+        {
+            var result = new string[Curves];
+            for (int i = 0; i < Curves; i++) result[i] = JsonSerializer.Serialize(_data[i], _directOptions);
+            return result;
+        }
 
-        /// <summary>Serializes through manual collection and ordinate writers.</summary>
-        /// <returns>The JSON string.</returns>
+        /// <summary>Serializes each curve through manual collection and ordinate writers.</summary>
+        /// <returns>The batch of JSON strings.</returns>
         [Benchmark, BenchmarkCategory("Serialize")]
-        public string SerializeManual() => _data.ToJson();
+        public string[] SerializeManual()
+        {
+            var result = new string[Curves];
+            for (int i = 0; i < Curves; i++) result[i] = _data[i].ToJson();
+            return result;
+        }
 
-        /// <summary>Deserializes a JSON string through the collection DTO, including validation.</summary>
-        /// <returns>The reconstructed curve.</returns>
+        /// <summary>Deserializes each JSON string through the collection DTO, including validation.</summary>
+        /// <returns>The reconstructed batch of curves.</returns>
         [Benchmark(Baseline = true), BenchmarkCategory("Deserialize")]
-        public UncertainOrderedPairedData? DeserializeDto() => JsonSerializer.Deserialize<UncertainOrderedPairedData>(_json, _dtoOptions);
+        public UncertainOrderedPairedData?[] DeserializeDto()
+        {
+            var result = new UncertainOrderedPairedData?[Curves];
+            for (int i = 0; i < Curves; i++) result[i] = JsonSerializer.Deserialize<UncertainOrderedPairedData>(_json[i], _dtoOptions);
+            return result;
+        }
 
-        /// <summary>Deserializes a JSON string through direct property reads, including validation.</summary>
-        /// <returns>The reconstructed curve.</returns>
+        /// <summary>Deserializes each JSON string through direct property reads, including validation.</summary>
+        /// <returns>The reconstructed batch of curves.</returns>
         [Benchmark, BenchmarkCategory("Deserialize")]
-        public UncertainOrderedPairedData? DeserializeDirect() => JsonSerializer.Deserialize<UncertainOrderedPairedData>(_json, _directOptions);
+        public UncertainOrderedPairedData?[] DeserializeDirect()
+        {
+            var result = new UncertainOrderedPairedData?[Curves];
+            for (int i = 0; i < Curves; i++) result[i] = JsonSerializer.Deserialize<UncertainOrderedPairedData>(_json[i], _directOptions);
+            return result;
+        }
 
-        /// <summary>Deserializes through manual collection and ordinate readers, including validation.</summary>
-        /// <returns>The reconstructed curve.</returns>
+        /// <summary>Deserializes each JSON string through manual collection and ordinate readers, including validation.</summary>
+        /// <returns>The reconstructed batch of curves.</returns>
         [Benchmark, BenchmarkCategory("Deserialize")]
-        public UncertainOrderedPairedData? DeserializeManual() => UncertainOrderedPairedData.FromJson(_json);
+        public UncertainOrderedPairedData?[] DeserializeManual()
+        {
+            var result = new UncertainOrderedPairedData?[Curves];
+            for (int i = 0; i < Curves; i++) result[i] = UncertainOrderedPairedData.FromJson(_json[i]);
+            return result;
+        }
     }
 }
