@@ -311,6 +311,10 @@ namespace Numerics.Distributions.Copulas
         /// </code>
         /// where F₂ is the bivariate Student's t CDF evaluated via the <see cref="MultivariateStudentT"/> class.
         /// </para>
+        /// <para>
+        /// At a correlation of exactly 1 or -1 the scale matrix is singular, and the copula is the upper or lower
+        /// Fréchet-Hoeffding bound: min(u, v) or max(u + v - 1, 0).
+        /// </para>
         /// </remarks>
         public override double CDF(double u, double v)
         {
@@ -318,6 +322,8 @@ namespace Numerics.Distributions.Copulas
             if (_parametersValid == false) ValidateParameter(Theta, true);
 
             double r = _theta;
+            if (r == 1d) return Math.Min(u, v);
+            if (r == -1d) return Math.Max(u + v - 1d, 0d);
 
             // Transform to t-quantiles
             var tDist = new StudentT(0, 1, _nu);

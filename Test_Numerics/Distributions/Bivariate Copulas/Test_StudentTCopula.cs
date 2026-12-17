@@ -628,5 +628,30 @@ namespace Distributions.BivariateCopulas
                 Assert.AreEqual(1d, copula.CDF(1d, 1d), 0d);
             }
         }
+
+        /// <summary>
+        /// At a correlation of exactly 1 or -1 the copula is the Fréchet-Hoeffding bound, as for the Normal copula, and
+        /// correlations near it approach that bound.
+        /// </summary>
+        [TestMethod]
+        public void Test_CDF_PerfectCorrelation()
+        {
+            var positive = new StudentTCopula(1d, 4d);
+            var negative = new StudentTCopula(-1d, 4d);
+            var nearPositive = new StudentTCopula(0.999999, 4d);
+            var nearNegative = new StudentTCopula(-0.999999, 4d);
+            foreach (double u in new[] { 0.02, 0.4, 0.9 })
+            {
+                foreach (double v in new[] { 0.05, 0.4, 0.96 })
+                {
+                    Assert.AreEqual(Math.Min(u, v), positive.CDF(u, v), 0d);
+                    Assert.AreEqual(Math.Max(u + v - 1d, 0d), negative.CDF(u, v), 0d);
+                    Assert.AreEqual(positive.CDF(u, v), nearPositive.CDF(u, v), 1E-3);
+                    Assert.AreEqual(negative.CDF(u, v), nearNegative.CDF(u, v), 1E-3);
+                    Assert.AreEqual(new NormalCopula(1d).CDF(u, v), positive.CDF(u, v), 1E-12);
+                    Assert.AreEqual(new NormalCopula(-1d).CDF(u, v), negative.CDF(u, v), 1E-12);
+                }
+            }
+        }
     }
 }
