@@ -723,6 +723,37 @@ namespace Distributions.Univariate
         }
 
         /// <summary>
+        /// Test that the inverse CDF is solved where a component holds a probability and has no quantile beyond
+        /// it, so the quantiles of the components do not bracket the one of the mixture; and that a probability
+        /// the mixture does not reach has the upper limit as its quantile.
+        /// </summary>
+        [TestMethod]
+        public void Test_InverseCDF_WithAComponentThatHoldsAProbability_IsSolved()
+        {
+            var hold = new EmpiricalDistribution(new[] { 100d, 200d, 500d }, new[] { 0.5, 0.99, 0.9999 });
+            var normal = new Normal(300d, 60d);
+            var mix = new Mixture(new[] { 0.5, 0.5 }, new UnivariateDistributionBase[] { hold, normal });
+            double before = mix.InverseCDF(0.7);
+
+            // The mixture reaches 0.5 * 0.9999 + 0.5 = 0.99995.
+            foreach (double p in new[] { 0.9999, 0.99993, 0.99994, 0.999945 })
+            {
+                double x = mix.InverseCDF(p);
+                Assert.AreEqual(1d, mix.CCDF(x) / (1d - p), 1E-4, $"the exceedance probability at {p}");
+            }
+            Assert.AreEqual(normal.InverseCDF(1d - 1E-16), mix.InverseCDF(0.999999), 1E-9);
+            double previous = double.NegativeInfinity;
+            foreach (double p in new[] { 0.9, 0.999, 0.9999, 0.99994, 0.99995, 0.99996, 0.999999 })
+            {
+                double x = mix.InverseCDF(p);
+                Assert.IsGreaterThanOrEqualTo(previous, x, $"the quantile falls at {p}");
+                previous = x;
+            }
+            // No table took over: a quantile solved before is solved the same way afterwards.
+            Assert.AreEqual(before, mix.InverseCDF(0.7));
+        }
+
+        /// <summary>
         /// Test distribution whose direct survival function retains a tail that its CDF cannot
         /// represent after subtraction from one.
         /// </summary>
