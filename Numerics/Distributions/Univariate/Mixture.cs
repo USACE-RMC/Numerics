@@ -1419,58 +1419,11 @@ namespace Numerics.Distributions
             }
             catch (Exception)
             {
-                // A component that holds a probability has no quantile beyond it, so the quantiles of the components
-                // do not always bracket the one of the mixture.
-                if (TrySolveBetweenLimits(probability, out double solved, out double low, out double high))
-                {
-                    value = solved;
-                    lowest = Math.Min(lowest, low);
-                    highest = Math.Max(highest, high);
-                }
-                else
-                {
-                    if (!_empiricalCDFCreated) CreateEmpiricalCDF();
-                    value = _empiricalCDF.InverseCDF(probability);
-                }
+                if (!_empiricalCDFCreated) CreateEmpiricalCDF();
+                value = _empiricalCDF.InverseCDF(probability);
             }
 
             return Tools.Clamp(value, lowest, highest);
-        }
-
-        /// <summary>
-        /// Solves the inverse CDF between the extreme quantiles of the weighted components.
-        /// </summary>
-        /// <param name="probability">Probability between 0 and 1.</param>
-        /// <param name="x">The quantile, when solved.</param>
-        /// <param name="lowest">The lowest of the components' quantiles at 1E-16, or zero for a zero-inflated mixture.</param>
-        /// <param name="highest">The highest of the components' quantiles at 1 - 1E-16.</param>
-        /// <returns><see langword="true"/> when the quantile lies between the two limits or at one of them.</returns>
-        /// <remarks>A probability the mixture does not reach between the limits has the nearer limit as its quantile.
-        /// These are the limits of the table <see cref="CreateEmpiricalCDF"/> builds.</remarks>
-        private bool TrySolveBetweenLimits(double probability, out double x, out double lowest, out double highest)
-        {
-            x = double.NaN;
-            lowest = highest = double.NaN;
-            try
-            {
-                var active = Enumerable.Range(0, Distributions.Length).Where(i => Weights[i] > 0).ToArray();
-                if (active.Length == 0) return false;
-                lowest = IsZeroInflated ? 0 : active.Min(i => Distributions[i].InverseCDF(1E-16));
-                highest = active.Max(i => IsZeroInflated ? PositiveConditionalQuantile(i, 1 - 1E-16) : Distributions[i].InverseCDF(1 - 1E-16));
-                if (!Tools.IsFinite(lowest) || !Tools.IsFinite(highest) || !(lowest < highest)) return false;
-                double low = lowest, width = highest - lowest;
-                if (!Tools.IsFinite(width)) return false;
-                if (!(CDF(lowest) < probability)) { x = lowest; return true; }
-                if (!(CDF(highest) > probability)) { x = highest; return true; }
-                double Residual(double t) => probability <= .5 ? LogCDF(low + width * t) - Math.Log(probability)
-                    : LogCCDF(low + width * t) - Tools.Log1p(-probability);
-                x = low + width * Brent.Solve(Residual, 0, 1, 1E-6 / Math.Max(1, width), 100, true);
-                return Tools.IsFinite(x);
-            }
-            catch (Exception)
-            {
-                return false;
-            }
         }
 
         /// <summary>
