@@ -267,6 +267,10 @@ namespace Numerics.Distributions.Copulas
         /// </code>
         /// where x₁ = t⁻¹_ν(u), x₂ = t⁻¹_ν(v), and Q = x₁² - 2ρx₁x₂ + x₂².
         /// </para>
+        /// <para>
+        /// At a correlation of exactly 1 or -1 all the mass lies on the diagonal v = u or v = 1 − u: the density is
+        /// infinite on it and zero elsewhere.
+        /// </para>
         /// </remarks>
         public override double PDF(double u, double v)
         {
@@ -275,6 +279,7 @@ namespace Numerics.Distributions.Copulas
 
             double r = _theta;
             double nu = _nu;
+            if (Math.Abs(r) == 1d) return v == (r > 0d ? u : 1d - u) ? double.PositiveInfinity : 0d;
 
             // Transform to t-quantiles
             var tDist = new StudentT(0, 1, _nu);
@@ -356,7 +361,8 @@ namespace Numerics.Distributions.Copulas
         /// Uses the conditional distribution of the bivariate Student's t:
         /// X₂ | X₁ = x₁ ~ t_{ν+1}(ρ·x₁, √((1-ρ²)(ν+x₁²)/(ν+1))), so
         /// h(v|u) = T_{ν+1}((x₂ − ρx₁)/s) with x₁ = T⁻¹_ν(u), x₂ = T⁻¹_ν(v), and
-        /// s = √((1-ρ²)(ν+x₁²)/(ν+1)).
+        /// s = √((1-ρ²)(ν+x₁²)/(ν+1)). At a correlation of exactly 1 or -1 it steps from zero to one at v = u or
+        /// v = 1 − u.
         /// </para>
         /// </remarks>
         public override double ConditionalCDF(double u, double v)
@@ -366,6 +372,7 @@ namespace Numerics.Distributions.Copulas
 
             double r = _theta;
             double nu = _nu;
+            if (Math.Abs(r) == 1d) return v >= (r > 0d ? u : 1d - u) ? 1d : 0d;
 
             // Transform to t-quantiles
             var tNu = new StudentT(0, 1, _nu);

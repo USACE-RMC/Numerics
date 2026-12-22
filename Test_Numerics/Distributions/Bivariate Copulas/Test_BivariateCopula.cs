@@ -149,5 +149,34 @@ namespace Distributions.BivariateCopulas
                 for (int j = 0; j < 2; j++)
                     Assert.AreEqual(expected[i, j], actual[i, j], 0d);
         }
+
+        /// <summary>
+        /// At a correlation of exactly 1 or -1 the Normal and Student t copulas put all their mass on a diagonal: the
+        /// density is zero off it and infinite on it, and the conditional probability steps from zero to one at it.
+        /// </summary>
+        [TestMethod]
+        public void Test_EllipticalCopulas_PerfectCorrelationLimits()
+        {
+            foreach (var create in new Func<double, BivariateCopula>[] { r => new NormalCopula(r), r => new StudentTCopula(r, 4d) })
+            {
+                BivariateCopula positive = create(1d), negative = create(-1d);
+                foreach (double u in new[] { 0.1d, 0.25d, 0.3d, 0.5d, 0.77d, 0.9d })
+                {
+                    string message = $"{positive.Type}, u = {u}";
+                    Assert.AreEqual(double.PositiveInfinity, positive.PDF(u, u), message);
+                    Assert.AreEqual(double.PositiveInfinity, negative.PDF(u, 1d - u), message);
+                    Assert.AreEqual(1d, positive.ConditionalCDF(u, u), 0d, message);
+                    Assert.AreEqual(1d, negative.ConditionalCDF(u, 1d - u), 0d, message);
+                    foreach (double step in new[] { -0.05d, 0.05d })
+                    {
+                        double expected = step > 0d ? 1d : 0d;
+                        Assert.AreEqual(0d, positive.PDF(u, u + step), 0d, message);
+                        Assert.AreEqual(0d, negative.PDF(u, 1d - u + step), 0d, message);
+                        Assert.AreEqual(expected, positive.ConditionalCDF(u, u + step), 0d, message);
+                        Assert.AreEqual(expected, negative.ConditionalCDF(u, 1d - u + step), 0d, message);
+                    }
+                }
+            }
+        }
     }
 }

@@ -135,11 +135,16 @@ namespace Numerics.Distributions.Copulas
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// At a correlation of exactly 1 or -1 all the mass lies on the diagonal v = u or v = 1 − u: the density is
+        /// infinite on it and zero elsewhere.
+        /// </remarks>
         public override double PDF(double u, double v)
         {
             // Validate parameters
             if (_parametersValid == false) ValidateParameter(Theta, true);
             var r = _theta;
+            if (Math.Abs(r) == 1d) return v == (r > 0d ? u : 1d - u) ? double.PositiveInfinity : 0d;
             var s = Normal.StandardZ(u);
             var t = Normal.StandardZ(v);
             return 1d / Math.Sqrt(1d - r * r) * Math.Exp(-(r * r * s * s + r * r * t * t - 2 * r * s * t) / (2 * (1d - r * r)));
@@ -160,13 +165,15 @@ namespace Numerics.Distributions.Copulas
         /// <remarks>
         /// For the Gaussian copula, the conditional distribution of the underlying standard
         /// normal Z₂ | Z₁ = z₁ is Normal(ρz₁, 1 − ρ²), so
-        /// h(v|u) = Φ((Φ⁻¹(v) − ρΦ⁻¹(u)) / √(1 − ρ²)).
+        /// h(v|u) = Φ((Φ⁻¹(v) − ρΦ⁻¹(u)) / √(1 − ρ²)). At a correlation of exactly 1 or -1 it steps from zero to one at
+        /// v = u or v = 1 − u.
         /// </remarks>
         public override double ConditionalCDF(double u, double v)
         {
             // Validate parameters
             if (_parametersValid == false) ValidateParameter(Theta, true);
             double r = _theta;
+            if (Math.Abs(r) == 1d) return v >= (r > 0d ? u : 1d - u) ? 1d : 0d;
             return Normal.StandardCDF((Normal.StandardZ(v) - r * Normal.StandardZ(u)) / Math.Sqrt(1d - r * r));
         }
 
