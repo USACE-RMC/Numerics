@@ -145,7 +145,7 @@ namespace Numerics.Data
             }
             else if (YTransform == Transform.Logarithmic)
             {
-                return Math.Pow(10d, y);
+                return OrderedPairedData.InverseLogarithm(y, YValues[xlo], YValues[xhi]);
             }
             else if (YTransform == Transform.NormalZ)
             {
@@ -201,7 +201,7 @@ namespace Numerics.Data
         /// <param name="x">The value to extrapolate.</param>
         public double Extrapolate(double x)
         {
-            double y, x1, x2, y1, y2;
+            double y, x1, x2, y1, y2, yStart, yEnd;
 
             // See if x is out of range
             if ((SortOrder == SortOrder.Ascending && x < XValues[0]) || (SortOrder == SortOrder.Descending && x > XValues[0]))
@@ -222,6 +222,9 @@ namespace Numerics.Data
             {
                 return Interpolate(x);
             }
+
+            yStart = y1;
+            yEnd = y2;
 
             // Get X transform
             if (XTransform == Transform.Logarithmic)
@@ -266,7 +269,7 @@ namespace Numerics.Data
             }
             else if (YTransform == Transform.Logarithmic)
             {
-                return Math.Pow(10d, y);
+                return OrderedPairedData.InverseLogarithm(y, yStart, yEnd);
             }
             else if (YTransform == Transform.NormalZ)
             {

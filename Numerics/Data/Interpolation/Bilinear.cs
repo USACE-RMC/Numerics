@@ -261,6 +261,7 @@ namespace Numerics.Data
             t = (x1 - x1i) / (x1ii - x1i);
             u = (x2 - x2j) / (x2jj - x2j);
             y = (1d - t) * (1d - u) * yij + t * (1d - u) * yiij + t * u * yiijj + (1d - t) * u * yijj;
+            bool flat = YValues[i, j] == YValues[i + 1, j] && YValues[i, j] == YValues[i, j + 1] && YValues[i, j] == YValues[i + 1, j + 1];
 
             // x1 out of range - 1D linear interpolation
             if ((SortOrder == SortOrder.Ascending && x1 < x1lb) || 
@@ -277,7 +278,7 @@ namespace Numerics.Data
             // Back transform y
             if (YTransform == Transform.Logarithmic)
             {
-                y = Math.Pow(10d, y);
+                y = flat ? OrderedPairedData.InverseLogarithm(y, YValues[i, j], YValues[i, j]) : Math.Pow(10d, y);
             }
             else if (YTransform == Transform.NormalZ)
             {
@@ -323,7 +324,11 @@ namespace Numerics.Data
             end += t * (ToTransform(YValues[i + 1, j + 1], YTransform) - end);
             double y = start + u * (end - start);
 
-            if (YTransform == Transform.Logarithmic) return Math.Pow(10d, y);
+            if (YTransform == Transform.Logarithmic)
+            {
+                bool flat = YValues[i, j] == YValues[i + 1, j] && YValues[i, j] == YValues[i, j + 1] && YValues[i, j] == YValues[i + 1, j + 1];
+                return flat ? OrderedPairedData.InverseLogarithm(y, YValues[i, j], YValues[i, j]) : Math.Pow(10d, y);
+            }
             return YTransform == Transform.NormalZ ? Normal.StandardCDF(y) : y;
         }
 

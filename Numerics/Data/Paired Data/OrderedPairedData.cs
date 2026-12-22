@@ -879,6 +879,22 @@ namespace Numerics.Data
         }
 
         /// <summary>
+        /// Returns the value whose base-10 logarithm was interpolated between two stored values.
+        /// </summary>
+        /// <param name="logValue">The interpolated logarithm.</param>
+        /// <param name="start">The stored value at the segment start.</param>
+        /// <param name="end">The stored value at the segment end.</param>
+        /// <returns>The stored value of a flat segment; otherwise, ten to the power <paramref name="logValue"/>.</returns>
+        /// <remarks>
+        /// Ten to the power of a rounded logarithm can differ from the value in the last digit, so a flat segment returns
+        /// its stored value. Below 1E-16, where <see cref="Tools.Log10(double)"/> holds its argument, the floor is returned.
+        /// </remarks>
+        internal static double InverseLogarithm(double logValue, double start, double end)
+        {
+            return start == end && start >= 1E-16 && !double.IsNaN(logValue) ? start : Math.Pow(10d, logValue);
+        }
+
+        /// <summary>
         /// Given a value (x or y) returns the interpolated value (y or x).
         /// </summary>
         /// <param name="value"> The value to be interpolated. </param>
@@ -953,7 +969,7 @@ namespace Numerics.Data
                 }
                 else if (yTransform == Transform.Logarithmic)
                 {
-                    return Math.Pow(10d, y);
+                    return InverseLogarithm(y, _ordinates[lo].Y, _ordinates[hi].Y);
                 }
                 else if (yTransform == Transform.NormalZ)
                 {
@@ -979,7 +995,7 @@ namespace Numerics.Data
                 }
                 else if (xTransform == Transform.Logarithmic)
                 {
-                    return Math.Pow(10d, x);
+                    return InverseLogarithm(x, _ordinates[lo].X, _ordinates[hi].X);
                 }
                 else if (xTransform == Transform.NormalZ)
                 {

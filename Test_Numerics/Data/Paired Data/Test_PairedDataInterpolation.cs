@@ -839,7 +839,8 @@ namespace Data.PairedData
         }
 
         /// <summary>
-        /// Evaluates the linear interpolation formula on one segment in transform space.
+        /// Evaluates the linear interpolation formula on one segment in transform space. A flat segment on a logarithmic
+        /// scale returns its stored value.
         /// </summary>
         /// <param name="keys">The coordinate that is looked up.</param>
         /// <param name="values">The coordinate that is returned.</param>
@@ -852,6 +853,7 @@ namespace Data.PairedData
             double a = Forward(q, keyTransform), a1 = Forward(keys[i], keyTransform), a2 = Forward(keys[i + 1], keyTransform);
             double b1 = Forward(values[i], valueTransform), b2 = Forward(values[i + 1], valueTransform);
             double b = (a2 - a1) == 0 ? b1 : b1 + (a - a1) / (a2 - a1) * (b2 - b1);
+            if (valueTransform == Transform.Logarithmic && values[i] == values[i + 1]) return values[i];
             return valueTransform == Transform.Logarithmic ? Math.Pow(10d, b)
                 : valueTransform == Transform.NormalZ ? Numerics.Distributions.Normal.StandardCDF(b) : b;
         }
@@ -916,6 +918,25 @@ namespace Data.PairedData
                 else high = middle - 1;
             }
             return ~low;
+        }
+
+        /// <summary>
+        /// A flat segment on a logarithmic scale returns its stored ordinate in both directions of lookup and when it is
+        /// extrapolated.
+        /// </summary>
+        [TestMethod]
+        public void Test_FlatLogarithmicSegment_ReturnsTheStoredValue()
+        {
+            var random = new Numerics.Sampling.MersenneTwister(12345);
+            for (int i = 0; i < 200; i++)
+            {
+                double value = 1000d * random.NextDouble();
+                var flatY = new OrderedPairedData(new[] { 1d, 2d, 4d }, new[] { value, value, value }, true, SortOrder.Ascending, false, SortOrder.Ascending);
+                Assert.AreEqual(value, flatY.GetYFromX(1.3d, Transform.None, Transform.Logarithmic), 0d);
+                Assert.AreEqual(value, flatY.GetYFromX(5d, Transform.None, Transform.Logarithmic, ExtrapolationSides.Both), 0d);
+                var flatX = new OrderedPairedData(new[] { value, value, value }, new[] { 1d, 2d, 4d }, false, SortOrder.Ascending, true, SortOrder.Ascending);
+                Assert.AreEqual(value, flatX.GetXFromY(1.3d, Transform.Logarithmic, Transform.None), 0d);
+            }
         }
     }
 }

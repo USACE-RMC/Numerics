@@ -572,5 +572,24 @@ namespace Data.Interpolation
             }
         }
 
+        /// <summary>
+        /// A cell with four equal values on a logarithmic scale returns the stored value, inside the table, beyond a held
+        /// edge, and beyond an extrapolated one.
+        /// </summary>
+        [TestMethod]
+        public void Test_FlatLogarithmicCell_ReturnsTheStoredValue()
+        {
+            var random = new Numerics.Sampling.MersenneTwister(12345);
+            for (int i = 0; i < 200; i++)
+            {
+                double value = 1000d * random.NextDouble();
+                var table = new[,] { { value, value }, { value, value } };
+                var bilinear = new Bilinear(new[] { 1d, 2d }, new[] { 10d, 20d }, table) { YTransform = Transform.Logarithmic };
+                foreach (var (x1, x2) in new[] { (1.3d, 14d), (0.5d, 14d), (2.5d, 14d), (1.3d, 5d), (1.3d, 25d) })
+                    Assert.AreEqual(value, bilinear.Interpolate(x1, x2), 0d, $"x1 = {x1}, x2 = {x2}");
+                bilinear.X1Extrapolation = ExtrapolationSides.Both;
+                Assert.AreEqual(value, bilinear.Interpolate(2.5d, 14d), 0d);
+            }
+        }
 }
     }

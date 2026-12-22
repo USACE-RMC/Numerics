@@ -675,5 +675,25 @@ namespace Data.Interpolation
             }
         }
 
+        /// <summary>
+        /// A flat segment on a logarithmic scale returns its stored value, inside the segment and beyond the table, rather
+        /// than the value after a logarithm and a power, which can differ in the last digit. Values at or below the 1E-16
+        /// floor of the logarithm still return that floor.
+        /// </summary>
+        [TestMethod]
+        public void Test_FlatLogarithmicSegment_ReturnsTheStoredValue()
+        {
+            var random = new Numerics.Sampling.MersenneTwister(12345);
+            for (int i = 0; i < 200; i++)
+            {
+                double value = 1000d * random.NextDouble();
+                var linear = new Linear(new[] { 1d, 2d, 4d }, new[] { value, value, value }) { XTransform = Transform.Logarithmic, YTransform = Transform.Logarithmic };
+                foreach (double x in new[] { 1.3d, 2d, 3.7d }) Assert.AreEqual(value, linear.Interpolate(x), 0d);
+                foreach (double x in new[] { 0.5d, 5d }) Assert.AreEqual(value, linear.Extrapolate(x), 0d);
+            }
+            var floor = new Linear(new[] { 1d, 2d }, new[] { 0d, 0d }) { YTransform = Transform.Logarithmic };
+            Assert.AreEqual(1E-16, floor.Interpolate(1.5d), 1E-30);
+            Assert.AreEqual(double.NaN, new Linear(new[] { 1d, 2d }, new[] { 3d, 3d }) { YTransform = Transform.Logarithmic }.Interpolate(double.NaN));
+        }
     }
 }
