@@ -16,11 +16,11 @@
 | .NET | 10.0 |
 | .NET Framework | 4.8.1 |
 
-The .NET 10 build runs on Windows and Linux. Version 2.3.0 targets `net10.0` and `net481`; applications on .NET 8 or .NET 9 can stay on RMC.Numerics 2.2.0.
+The .NET 10 build runs on Windows and Linux. Version 2.3.1 targets `net10.0` and `net481`; applications on .NET 8 or .NET 9 can stay on RMC.Numerics 2.2.0.
 
 Install via NuGet:
 ```bash
-dotnet add package RMC.Numerics --version 2.3.0
+dotnet add package RMC.Numerics --version 2.3.1
 ```
 Or search for [RMC.Numerics](https://www.nuget.org/packages/RMC.Numerics/) in the NuGet Package Manager.
 
@@ -31,16 +31,15 @@ Or search for [RMC.Numerics](https://www.nuget.org/packages/RMC.Numerics/) in th
 pip install pynumerics
 ```
 
-## What's New in 2.3.0
+## What's New in 2.3.1
 
-- Hosking-Wallis regional frequency analysis: discordancy, heterogeneity and goodness-of-fit measures, and regional growth curves with their simulated accuracy.
-- Machine learning: Gaussian process regression, kriging, elastic net regression, and principal component analysis.
-- Optimization: L-BFGS-B, CMA-ES, dynamically dimensioned search, Pareto fronts, dynamic programming, and knapsack solvers.
-- Numerical methods: a QL eigensolver, an opt-in QUADPACK QAGS integrator, multi-source shortest paths, column statistics, and compensated sums.
-- Accuracy fixes in the Student-t distribution, the incomplete beta and inverse incomplete gamma functions, the Archimedean copula densities, and the GEV, Gamma and Pearson Type III L-moments.
-- The pynumerics Python package, published to PyPI with each release.
+- Hosking-Wallis accuracy simulation: the bias, RMSE and error bounds of a regional growth curve, for independent or correlated sites.
+- An optional evaluation limit per local search in the multi-start optimizer, and optional extrapolation of two-way tables.
+- Mixtures and competing risks with truncated, table or nested components are saved and read back in full.
+- Accuracy fixes in the Beta distribution with a very small first shape, in mixtures and competing risks at the ends of tables, and in the Normal and Student's t copulas at a correlation of 1 or -1.
+- Faster interpolation of tables held in arrays, with identical results.
 
-See the [v2.3.0 release notes](https://github.com/USACE-RMC/Numerics/releases/tag/v2.3.0) for the full list, including breaking changes and the results that move.
+See the [v2.3.1 release notes](https://github.com/USACE-RMC/Numerics/releases/tag/v2.3.1) for the full list, including the results that move. Version [2.3.0](https://github.com/USACE-RMC/Numerics/releases/tag/v2.3.0) added regional frequency analysis, new machine learning and optimization methods, and the pynumerics Python package.
 
 ## Documentation
 

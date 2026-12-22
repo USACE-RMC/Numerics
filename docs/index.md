@@ -206,7 +206,7 @@ Or using the .NET CLI:
 dotnet add package RMC.Numerics
 ```
 
-Version 2.3.0 targets .NET 10 (`net10.0`, on Windows and Linux) and .NET Framework 4.8.1 (`net481`).
+Version 2.3.1 targets .NET 10 (`net10.0`, on Windows and Linux) and .NET Framework 4.8.1 (`net481`).
 
 Python users can install [pynumerics](../python/pynumerics/README.md), which ships the same `Numerics.dll` with typed wrappers and needs the .NET 10 runtime:
 

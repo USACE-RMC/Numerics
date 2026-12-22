@@ -221,7 +221,7 @@ pynumerics replaces the `rmc-numerics` distribution. The change is a hard break:
 | `import rmc_numerics` | `import pynumerics` |
 | `from rmc_numerics import distributions` | `from pynumerics import distributions` |
 | `RMC_NUMERICS_DLL_DIR` | `PYNUMERICS_DLL_DIR` |
-| `rmc-numerics==...` in requirements | `pynumerics==2.3.0` |
+| `rmc-numerics==...` in requirements | `pynumerics==2.3.1` |
 
 The submodules keep their names, so most code needs only the import change. Set
 `PYNUMERICS_DLL_DIR` wherever `RMC_NUMERICS_DLL_DIR` was set, in shells, CI and service

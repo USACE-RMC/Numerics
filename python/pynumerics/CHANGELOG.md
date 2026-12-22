@@ -4,6 +4,25 @@ All notable changes to pynumerics. The pynumerics version equals the RMC.Numeric
 bundled `Numerics.dll`; the RMC.Numerics changes of each version are in its
 [GitHub release notes](https://github.com/USACE-RMC/Numerics/releases).
 
+## 2.3.1 (2026-12-22)
+
+The bundled `Numerics.dll` is the RMC.Numerics 2.3.1 assembly.
+
+### Added
+
+- `regional.RegionalGrowthCurveAccuracy`: the bias, RMSE and error bounds of a regional growth curve by simulation of
+  regions, for independent or correlated sites (Hosking and Wallis, 1997, section 6.4).
+- `local_max_function_evaluations` of the multi-start optimizer: an optional limit per local search.
+- The extrapolation settings of a bilinear table, and the competing-risks correlation matrix check.
+
+### Changed
+
+- `CompetingRisks` and `Mixture` save components that a list of parameters cannot hold, and read them back in full.
+- A saved distribution with invalid parameters opens and reports them as invalid.
+- Results move for the Beta distribution with a very small first shape, for mixtures and competing risks at the ends of
+  tables, for the Normal score of a probability of one, for a power function at its location, and for the Normal and
+  Student's t copulas at a correlation of 1 or -1.
+
 ## 2.3.0 (2026-11-10)
 
 The first release of pynumerics on PyPI. pynumerics replaces the `rmc-numerics` package that was
