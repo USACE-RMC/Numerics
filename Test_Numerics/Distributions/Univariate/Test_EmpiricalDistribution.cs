@@ -987,5 +987,123 @@ namespace Distributions.Univariate
                 Assert.AreEqual(x[tie], new EmpiricalDistribution(x, Linear()).Mode, 0d, $"tie at {tie}");
             }
         }
+
+        /// <summary>Returns the mean, standard deviation, skewness and kurtosis of the draws at even midpoint probabilities.</summary>
+        /// <param name="distribution">The distribution to draw from.</param>
+        /// <param name="draws">The number of draws.</param>
+        /// <returns>The four moments of the draws.</returns>
+        private static double[] MomentsOfDraws(EmpiricalDistribution distribution, int draws = 400000)
+        {
+            var x = new double[draws];
+            for (int i = 0; i < draws; i++) x[i] = distribution.InverseCDF((i + 0.5) / draws);
+            double mean = x.Average(), second = 0, third = 0, fourth = 0;
+            foreach (double value in x)
+            {
+                double centered = value - mean, square = centered * centered;
+                second += square / draws;
+                third += square * centered / draws;
+                fourth += square * square / draws;
+            }
+            return [mean, Math.Sqrt(second), third / second / Math.Sqrt(second), fourth / second / second];
+        }
+
+        /// <summary>Asserts that the moments agree with the draws, the mean and deviation on the scale of one bin.</summary>
+        /// <param name="distribution">The distribution to test.</param>
+        /// <param name="name">The name of the case.</param>
+        private static void AssertMomentsMatchDraws(EmpiricalDistribution distribution, string name)
+        {
+            double[] draws = MomentsOfDraws(distribution);
+            double bin = (distribution.Maximum - distribution.Minimum) / 300d;
+            Assert.AreEqual(draws[0], distribution.Mean, 0.001 * bin, $"{name}: mean");
+            Assert.AreEqual(draws[1], distribution.StandardDeviation, 0.01 * bin, $"{name}: standard deviation");
+            Assert.AreEqual(draws[2], distribution.Skewness, 1E-3 * Math.Max(1, Math.Abs(draws[2])), $"{name}: skewness");
+            Assert.AreEqual(draws[3], distribution.Kurtosis, 1E-3 * draws[3], $"{name}: kurtosis");
+        }
+
+        /// <summary>
+        /// Many values equal to the lowest one are a point mass at that value, not at the upper edge of the first bin,
+        /// so the moments agree with the draws of the same distribution.
+        /// </summary>
+        [TestMethod]
+        [DataRow(990, 10, 100d)]
+        [DataRow(600, 400, 1d)]
+        [DataRow(100, 900, 1d)]
+        public void Test_Moments_PointMassAtLowestValue_MatchDraws(int zeros, int others, double step)
+        {
+            double[] sample = [.. new double[zeros], .. Enumerable.Range(1, others).Select(i => i * step)];
+            AssertMomentsMatchDraws(new EmpiricalDistribution(sample), $"{zeros} zeros");
+        }
+
+        /// <summary>
+        /// Many values equal to the highest one are a point mass at that value: the moments agree with the draws, and
+        /// mirror those of the sample with the same mass at the lowest value.
+        /// </summary>
+        [TestMethod]
+        [DataRow(990, 10, 100d)]
+        [DataRow(600, 400, 1d)]
+        [DataRow(100, 900, 1d)]
+        public void Test_Moments_PointMassAtHighestValue_MatchDraws(int zeros, int others, double step)
+        {
+            double[] sample = [.. new double[zeros], .. Enumerable.Range(1, others).Select(i => i * step)];
+            var low = new EmpiricalDistribution(sample);
+            var high = new EmpiricalDistribution(sample.Select(x => -x).ToArray());
+            AssertMomentsMatchDraws(high, $"{zeros} values at the top");
+            Assert.AreEqual(-low.Mean, high.Mean, 1E-9 * low.Maximum);
+            Assert.AreEqual(low.StandardDeviation, high.StandardDeviation, 1E-9 * low.Maximum);
+            Assert.AreEqual(-low.Skewness, high.Skewness, 1E-9 * low.Kurtosis);
+            Assert.AreEqual(low.Kurtosis, high.Kurtosis, 1E-9 * low.Kurtosis);
+        }
+
+        /// <summary>
+        /// A point mass at each end is placed at that end, for a sample, for a table of cumulative probabilities and
+        /// for the same table held as exceedance probabilities.
+        /// </summary>
+        [TestMethod]
+        public void Test_Moments_PointMassAtBothEnds_MatchDraws()
+        {
+            double[] sample = [.. new double[300], .. Enumerable.Range(1, 200).Select(i => (double)i), .. Enumerable.Repeat(200d, 500)];
+            AssertMomentsMatchDraws(new EmpiricalDistribution(sample), "sample");
+
+            double[] x = [0, 0, 10, 25, 60, 60], p = [0.01, 0.55, 0.7, 0.8, 0.9, 0.99];
+            var cumulative = new EmpiricalDistribution(x, p) { ProbabilityTransform = Transform.None };
+            var exceedance = new EmpiricalDistribution(x, p.Select(v => 1 - v).ToArray(), SortOrder.Ascending, SortOrder.Descending) { ProbabilityTransform = Transform.None };
+            // The density is constant between points, so the mean is exact: 0.15 * 5 + 0.1 * 17.5 + 0.1 * 42.5 + 0.1 * 60.
+            Assert.AreEqual(12.75, cumulative.Mean, 1E-3);
+            AssertMomentsMatchDraws(cumulative, "cumulative table");
+            Assert.AreEqual(cumulative.Mean, exceedance.Mean, 1E-10);
+            Assert.AreEqual(cumulative.StandardDeviation, exceedance.StandardDeviation, 1E-10);
+        }
+
+        /// <summary>Without a large share of equal values at an end, the moments stay close to those of the parent.</summary>
+        [TestMethod]
+        public void Test_Moments_OrdinarySamples_StayWhereTheyAre()
+        {
+            var normal = new Normal(100, 15);
+            var symmetric = new EmpiricalDistribution(Enumerable.Range(1, 1000).Select(i => normal.InverseCDF(i / 1001d)).ToArray());
+            Assert.AreEqual(100d, symmetric.Mean, 1E-9);
+            AssertMomentsMatchDraws(symmetric, "Normal");
+
+            var logNormal = new LnNormal(50, 50);
+            var skewed = new EmpiricalDistribution(Enumerable.Range(1, 1000).Select(i => logNormal.InverseCDF((i - 0.5) / 1000d)).ToArray());
+            // 50.16214 is the mean with the end bins placed at their inner edges.
+            Assert.AreEqual(50.16214, skewed.Mean, 0.005);
+            AssertMomentsMatchDraws(skewed, "LnNormal");
+        }
+
+        /// <summary>
+        /// A table that extends below its lowest value has no point mass at the end of its range, and its moments stay finite.
+        /// </summary>
+        [TestMethod]
+        public void Test_Moments_ExtrapolatedTable_MatchDraws()
+        {
+            var distribution = new EmpiricalDistribution([10d, 20d, 30d], [0.1, 0.5, 0.9])
+            {
+                ProbabilityTransform = Transform.None,
+                Extrapolation = ExtrapolationSides.Both
+            };
+            // The extended table is uniform on [7.5, 32.5].
+            Assert.AreEqual(20d, distribution.Mean, 1E-6);
+            Assert.AreEqual(25d / Math.Sqrt(12d), distribution.StandardDeviation, 1E-3);
+        }
     }
 }

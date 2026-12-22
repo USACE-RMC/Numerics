@@ -601,10 +601,21 @@ namespace Numerics.Distributions
             double lastLower = bins.Last().LowerBound;
             dFx[steps - 1] = 1 - (steps > 1 && SameBits(lastLower, previousUpper) ? previousCDF : CDF(lastLower));
             coordinates[steps - 1] = DistributionNumerics.Standardize(bins.Last().LowerBound, reference, scale);
+            return MomentsOfMasses(coordinates, dFx, reference, scale);
+        }
+
+        /// <summary>Returns the central moments of a set of point masses given in local coordinates.</summary>
+        /// <param name="coordinates">The standardized locations, (x - reference) / scale.</param>
+        /// <param name="dFx">The probability mass at each location; the masses sum to one.</param>
+        /// <param name="reference">The value at coordinate zero.</param>
+        /// <param name="scale">The length of one coordinate unit.</param>
+        /// <returns>Mean, Standard Deviation, Skew, and Kurtosis.</returns>
+        private protected static double[] MomentsOfMasses(double[] coordinates, double[] dFx, double reference, double scale)
+        {
             double offset = 0;
-            for (int i = 0; i < steps; i++) offset += coordinates[i] * dFx[i];
+            for (int i = 0; i < dFx.Length; i++) offset += coordinates[i] * dFx[i];
             double second = 0, third = 0, fourth = 0;
-            for (int i = 0; i < steps; i++)
+            for (int i = 0; i < dFx.Length; i++)
             {
                 double centered = coordinates[i] - offset, square = centered * centered;
                 second += square * dFx[i];

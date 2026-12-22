@@ -9,6 +9,7 @@ using System.Xml.Linq;
 using Numerics.Data;
 using Numerics.Data.Statistics;
 using Numerics.Mathematics;
+using Numerics.Sampling;
 
 namespace Numerics.Distributions
 {
@@ -324,6 +325,53 @@ namespace Numerics.Distributions
             get { return []; }
         }
 
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// <para>
+        /// The range [InverseCDF(1E-8), InverseCDF(1 − 1E-8)] is divided into <paramref name="steps"/> equal bins, and the
+        /// probability of each bin is placed at its midpoint. The probabilities at the lowest and highest values are
+        /// point masses and are placed at those values, not in the end bins. Such a mass is large when many values equal
+        /// the lowest or the highest one, as in a sample with many zeros.
+        /// </para>
+        /// <para>
+        /// A side that extrapolates has no point mass at the end of its range. Moments are accumulated in local coordinates
+        /// to avoid cancellation, and there is no convergence check.
+        /// </para>
+        /// </remarks>
+        public override double[] CentralMoments(int steps = 300)
+        {
+            double a = InverseCDF(1E-8);
+            double b = InverseCDF(1 - 1E-8);
+            if (a >= b) return [a, double.NaN, double.NaN, double.NaN];
+
+            // The point masses are the probability up to the last lowest value and from the first highest value.
+            int n = _xValues.Length, low = 0, high = n - 1;
+            while (low + 1 < n && _xValues[low + 1] == _xValues[0]) low++;
+            while (high > 0 && _xValues[high - 1] == _xValues[n - 1]) high--;
+            bool exceedance = opd.OrderY == SortOrder.Descending;
+            double lowMass = a == _xValues[0] ? (exceedance ? 1d - _pValues[low] : _pValues[low]) : 0d;
+            double highMass = b == _xValues[n - 1] ? (exceedance ? _pValues[high] : 1d - _pValues[high]) : 0d;
+
+            var bins = Stratify.XValues(new StratificationOptions(a, b, steps));
+            var dFx = new double[steps + 2];
+            var coordinates = new double[steps + 2];
+            double reference = a / 2 + b / 2;
+            double scale = Math.Max(Math.Abs(a - reference), Math.Abs(b - reference));
+            dFx[0] = lowMass;
+            coordinates[0] = DistributionNumerics.Standardize(a, reference, scale);
+            double lowerCDF = lowMass;
+            for (int i = 0; i < steps; i++)
+            {
+                double upperCDF = i == steps - 1 ? 1d - highMass : CDF(bins[i].UpperBound);
+                dFx[i + 1] = upperCDF - lowerCDF;
+                coordinates[i + 1] = DistributionNumerics.Standardize(bins[i].Midpoint, reference, scale);
+                lowerCDF = upperCDF;
+            }
+            dFx[steps + 1] = highMass;
+            coordinates[steps + 1] = DistributionNumerics.Standardize(b, reference, scale);
+            return MomentsOfMasses(coordinates, dFx, reference, scale);
+        }
 
         /// <summary>
         /// Compute central moments of the distribution.

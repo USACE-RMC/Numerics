@@ -20,7 +20,8 @@ The bundled `Numerics.dll` is the RMC.Numerics 2.3.1 assembly.
 - `CompetingRisks` and `Mixture` save components that a list of parameters cannot hold, and read them back in full.
 - A saved distribution with invalid parameters opens and reports them as invalid.
 - Results move for the Beta distribution with a very small first shape, for mixtures and competing risks at the ends of
-  tables, for the Normal score of a probability of one, for a power function at its location, and for the Normal and
+  tables, for the Normal score of a probability of one, for a power function at its location, for the moments of
+  an empirical distribution (mostly with many values equal to the lowest or the highest one), and for the Normal and
   Student's t copulas at a correlation of 1 or -1.
 
 ## 2.3.0 (2026-11-10)

@@ -53,7 +53,8 @@ namespace Distributions.Univariate
         [TestMethod]
         public void CentralMoments_MatchesTwoEdgeExpression()
         {
-            foreach (var distribution in Distributions())
+            // EmpiricalDistribution overrides this member: it places the point masses at its end values.
+            foreach (var distribution in Distributions().Where(d => d is not EmpiricalDistribution))
             {
                 foreach (int steps in new[] { 2, 3, 7, 300 })
                 {

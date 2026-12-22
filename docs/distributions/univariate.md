@@ -1242,6 +1242,8 @@ double lost = survival.InverseCDF(1 - 1E-17);    // 8: 1 - 1e-17 rounds to 1
 
 Reading the table back at the returned level gives q to about 1E-14 relative at q = 1E-8, 1E-12, 1E-15 and 1E-17, whereas `InverseCDF(1 - q)` is off by 2E-5 relative at 1E-12 and 8E-4 at 1E-15. For q = 0, for q of at least 0.5, and for ascending tables the result equals `InverseCDF(1 - q)` bit for bit.
 
+`Mean`, `StandardDeviation`, `Skewness` and `Kurtosis` come from `CentralMoments(300)`, which divides the range into 300 equal bins and places the probability of each bin at its midpoint. The probabilities at the lowest and highest values are point masses and are placed at those values, so a sample with many zeros has the moments of the values that `InverseCDF` returns.
+
 `Mode` is the largest point mass when the table has one (repeated x values whose probabilities differ, as a sample with ties has), and otherwise the midpoint of the highest bin of the density grid: the bins are the intervals between consecutive x values, each with density equal to its probability over its width, and ties go to the first. Under the Logarithmic and NormalZ transforms the density varies inside a bin, so the mode is the bin midpoint, not the argmax of `PDF`.
 
 `StrictXValues` and `StrictProbabilities` report whether the table requires strictly monotonic x values and probabilities. A table built from arrays or a sample allows tied x values (a sample with ties) and requires strictly monotonic probabilities. A table built from `OrderedPairedData` takes the strictness of that data, for example tied probabilities for a stepped curve. Both settings are kept by `Clone` and by the XML round trip:
