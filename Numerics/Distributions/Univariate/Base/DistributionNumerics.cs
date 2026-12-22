@@ -151,6 +151,34 @@ namespace Numerics.Distributions
             return distribution.ToXElement().ToString(SaveOptions.DisableFormatting);
         }
 
+        /// <summary>The element that nests each component's own serialized form when the flattened parameters cannot restore it.</summary>
+        internal const string ComponentsElementName = "Components";
+
+        /// <summary>Whether a component of a composite distribution needs its own serialized element to round-trip exactly.</summary>
+        /// <param name="distribution">The component distribution.</param>
+        /// <returns><see langword="true"/> for a composite component (<see cref="Mixture"/> or <see cref="CompetingRisks"/>),
+        /// which cannot be created from its type alone, for a <see cref="TruncatedDistribution"/>, whose type is that of its
+        /// base distribution, for a table-backed component whose flattened parameters are empty, or for a component with
+        /// non-default settings outside its parameters; otherwise, <see langword="false"/>.</returns>
+        private static bool RequiresComponentElement(UnivariateDistributionBase distribution)
+        {
+            return distribution is Mixture
+                || distribution is CompetingRisks
+                || distribution is TruncatedDistribution
+                || distribution.GetParameters.Length != distribution.NumberOfParameters
+                || WriteConfigurationAttributes(distribution, null);
+        }
+
+        /// <summary>Nests the serialized form of every component when any of them needs it.</summary>
+        /// <param name="distributions">The components of a composite distribution.</param>
+        /// <returns>The element to append, or <see langword="null"/> when the component types and flattened parameters
+        /// restore every component.</returns>
+        internal static XElement? CreateComponentsElement(UnivariateDistributionBase[] distributions)
+        {
+            if (!Array.Exists(distributions, RequiresComponentElement)) return null;
+            return new XElement(ComponentsElementName, distributions.Select(d => d.ToXElement()));
+        }
+
         /// <summary>Writes the evaluation-affecting settings that lie outside a distribution's flattened parameter vector.</summary>
         /// <param name="distribution">The distribution whose settings are serialized.</param>
         /// <param name="element">The element receiving the optional attributes, or <see langword="null"/> to report only whether any would be written.</param>

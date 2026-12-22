@@ -352,5 +352,127 @@ namespace Distributions.Univariate
             Assert.AreEqual(10d, restoredReversed.Max, 0d);
             Assert.Throws<ArgumentOutOfRangeException>(() => restoredReversed.CDF(5d));
         }
+
+        /// <summary>
+        /// Mixture components keep the settings that lie outside their parameters: a non-default logarithm base, and the
+        /// natural-log coordinates of an <see cref="LnNormal"/>.
+        /// </summary>
+        [TestMethod]
+        public void Test_Mixture_ComponentSettings_RoundTrip()
+        {
+            AssertCompositeRoundTrip(new Mixture(new[] { 0.4d, 0.6d }, new UnivariateDistributionBase[]
+            {
+                new LogPearsonTypeIII(4d, 0.2d, 0.1d) { Base = Math.E },
+                new LogNormal(4.2d, 0.3d) { Base = Math.E }
+            }), 40d, 60d, 90d);
+            AssertCompositeRoundTrip(new Mixture(new[] { 0.4d, 0.6d }, new UnivariateDistributionBase[]
+            {
+                new LnNormal { Mu = 2d, Sigma = 0.3d },
+                new Normal(12d, 2d)
+            }), 5d, 8d, 13d);
+        }
+
+        /// <summary>
+        /// Mixtures of tabular components, which have no flattened parameters, are restored with identical evaluated values.
+        /// </summary>
+        [TestMethod]
+        public void Test_Mixture_TabularComponents_RoundTrip()
+        {
+            var empirical = new EmpiricalDistribution(new[] { 5d, 10d, 20d }, new[] { 0d, 0.4d, 1d }) { XTransform = Transform.Logarithmic };
+            AssertCompositeRoundTrip(new Mixture(new[] { 0.3d, 0.7d }, new UnivariateDistributionBase[] { empirical, new Normal(15d, 3d) }), 8d, 12d, 18d);
+            var kernel = new KernelDensity(new[] { 8d, 10d, 11d, 14d });
+            AssertCompositeRoundTrip(new Mixture(new[] { 0.3d, 0.7d }, new UnivariateDistributionBase[] { kernel, new Normal(15d, 3d) }), 8d, 12d, 18d);
+        }
+
+        /// <summary>
+        /// A mixture that holds another mixture is restored with identical evaluated values.
+        /// </summary>
+        [TestMethod]
+        public void Test_Mixture_MixtureComponent_RoundTrip()
+        {
+            var inner = new Mixture(new[] { 0.5d, 0.5d }, new UnivariateDistributionBase[] { new Normal(8d, 1d), new Weibull(12d, 2.3d) });
+            AssertCompositeRoundTrip(new Mixture(new[] { 0.3d, 0.7d }, new UnivariateDistributionBase[] { inner, new Normal(15d, 3d) }), 8d, 12d, 18d);
+        }
+
+        /// <summary>
+        /// A mixture that holds a competing-risks distribution is restored with identical evaluated values.
+        /// </summary>
+        [TestMethod]
+        public void Test_Mixture_CompetingRisksComponent_RoundTrip()
+        {
+            var inner = new CompetingRisks(new UnivariateDistributionBase[] { new Weibull(15d, 1.4d), new Weibull(12d, 2.3d) });
+            AssertCompositeRoundTrip(new Mixture(new[] { 0.3d, 0.7d }, new UnivariateDistributionBase[] { inner, new Normal(15d, 3d) }), 8d, 12d, 18d);
+        }
+
+        /// <summary>
+        /// A mixture with a truncated component is restored with identical evaluated values.
+        /// </summary>
+        [TestMethod]
+        public void Test_Mixture_TruncatedComponent_RoundTrip()
+        {
+            var truncated = new TruncatedDistribution(new Normal(10d, 2d), 6d, 14d);
+            AssertCompositeRoundTrip(new Mixture(new[] { 0.3d, 0.7d }, new UnivariateDistributionBase[] { truncated, new Normal(15d, 3d) }), 8d, 12d, 18d);
+        }
+
+        /// <summary>
+        /// A competing-risks distribution with a truncated component is restored with identical evaluated values.
+        /// </summary>
+        [TestMethod]
+        public void Test_CompetingRisks_TruncatedComponent_RoundTrip()
+        {
+            var truncated = new TruncatedDistribution(new Normal(10d, 2d), 6d, 14d);
+            AssertCompositeRoundTrip(new CompetingRisks(new UnivariateDistributionBase[] { truncated, new Normal(15d, 3d) }), 8d, 12d, 13d);
+        }
+
+        /// <summary>
+        /// A mixture that its component types and parameters describe completely is written exactly as before, a
+        /// zero-inflated mixture with nested elements keeps its weights, and nested elements that disagree with the listed
+        /// types are rejected.
+        /// </summary>
+        [TestMethod]
+        public void Test_Mixture_ComponentElements_WrittenOnlyWhenNeeded()
+        {
+            var plain = new Mixture(new[] { 0.25d, 0.75d }, new UnivariateDistributionBase[] { new Normal(10d, 2d), new Weibull(12d, 2.5d) });
+            Assert.AreEqual("<Distribution Type=\"Mixture\" IsZeroInflated=\"False\" ZeroWeight=\"0\" XTransform=\"None\" ProbabilityTransform=\"NormalZ\" "
+                + "Distributions=\"Normal|Weibull\" Weights=\"0.25|0.75\" Parameters=\"0.25|0.75|10|2|12|2.5\" />",
+                plain.ToXElement().ToString(SaveOptions.DisableFormatting));
+
+            var inflated = new Mixture(new[] { 0.25d, 0.5d }, new UnivariateDistributionBase[]
+            {
+                new LogNormal(2d, 0.5d) { Base = Math.E }, new TruncatedDistribution(new Normal(10d, 2d), 6d, 14d)
+            }) { IsZeroInflated = true, ZeroWeight = 0.25d };
+            XElement element = inflated.ToXElement();
+            Assert.AreEqual("LogNormal|Normal", element.Attribute("Distributions")!.Value);
+            Assert.AreEqual("0.25|0.5|2|0.5|10|2|6|14", element.Attribute("Parameters")!.Value);
+            AssertCompositeRoundTrip(inflated, 0d, 8d, 12d);
+
+            XElement mismatched = inflated.ToXElement();
+            mismatched.Element("Components")!.Elements().First().Remove();
+            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(mismatched));
+            XElement wrongType = inflated.ToXElement();
+            wrongType.Element("Components")!.Elements().First().ReplaceWith(new Weibull().ToXElement());
+            Assert.ThrowsExactly<ArgumentException>(() => UnivariateDistributionFactory.CreateDistribution(wrongType));
+        }
+
+        /// <summary>
+        /// Restores a composite distribution from its element and requires equal parameters, equal CDF and PDF values, and
+        /// an identical element on the second write.
+        /// </summary>
+        /// <param name="original">The distribution to write and restore.</param>
+        /// <param name="values">The values at which the two distributions are compared.</param>
+        private static void AssertCompositeRoundTrip(UnivariateDistributionBase original, params double[] values)
+        {
+            XElement element = original.ToXElement();
+            var restored = UnivariateDistributionFactory.CreateDistribution(element);
+            Assert.AreEqual(original.GetType(), restored.GetType());
+            Assert.IsTrue(restored.ParametersValid);
+            CollectionAssert.AreEqual(original.GetParameters, restored.GetParameters);
+            foreach (double x in values)
+            {
+                Assert.AreEqual(original.CDF(x), restored.CDF(x), 0d, element.ToString());
+                Assert.AreEqual(original.PDF(x), restored.PDF(x), 0d, element.ToString());
+            }
+            Assert.AreEqual(element.ToString(SaveOptions.DisableFormatting), restored.ToXElement().ToString(SaveOptions.DisableFormatting));
+        }
     }
 }

@@ -1536,6 +1536,14 @@ namespace Numerics.Distributions
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// Components are listed by type and their flattened parameters are joined in one attribute. When any
+        /// component cannot be restored from its type and parameters alone (a <see cref="CompetingRisks"/> or nested
+        /// <see cref="Mixture"/>, a <see cref="TruncatedDistribution"/>, an <see cref="EmpiricalDistribution"/> or
+        /// <see cref="KernelDensity"/> table, or a non-default setting such as a logarithm base), a <c>Components</c>
+        /// child element is appended holding every component's own <see cref="UnivariateDistributionBase.ToXElement"/>,
+        /// which <see cref="FromXElement(XElement)"/> then uses. Other configurations serialize without it.
+        /// </remarks>
         public override XElement ToXElement()
         {
             var result = new XElement("Distribution");
@@ -1555,12 +1563,13 @@ namespace Numerics.Distributions
             result.SetAttributeValue(nameof(Weights), String.Join("|", weightStrings));
             // Parameters
             var parms = GetParameters;
-            var parmStrings = new string[NumberOfParameters];
-            for (int i = 0; i < NumberOfParameters; i++)
+            var parmStrings = new string[parms.Length];
+            for (int i = 0; i < parms.Length; i++)
             {
                 parmStrings[i] = parms[i].ToString("G17", CultureInfo.InvariantCulture);
             }
             result.SetAttributeValue("Parameters", String.Join("|", parmStrings));
+            result.Add(DistributionNumerics.CreateComponentsElement(_distributions));
             return result;
         }
 
@@ -1569,6 +1578,12 @@ namespace Numerics.Distributions
         /// </summary>
         /// <param name="xElement">The XElement to deserialize.</param>
         /// <returns>A new mixture distribution.</returns>
+        /// <exception cref="ArgumentException">Thrown when nested component elements do not match the listed component types.</exception>
+        /// <remarks>
+        /// When a <c>Components</c> child element is present, each component is restored from its own nested element
+        /// and must match the listed component type; otherwise each component is created from its type and the
+        /// flattened parameters.
+        /// </remarks>
         public static Mixture? FromXElement(XElement xElement)
         {
             UnivariateDistributionType type = UnivariateDistributionType.Deterministic;
@@ -1593,14 +1608,21 @@ namespace Numerics.Distributions
                         weights.Add(weight);
                     }
                 }
+                var componentElements = xElement.Element(DistributionNumerics.ComponentsElementName)?.Elements().ToArray();
                 var distsAttr = xElement.Attribute(nameof(Distributions));
                 if (distsAttr != null)
                 {
                     string[] types = distsAttr.Value.Length == 0 ? [] : distsAttr.Value.Split('|');
+                    if (componentElements != null && componentElements.Length != types.Length)
+                        throw new ArgumentException("The serialized mixture components do not match the component types.", nameof(xElement));
                     for (int i = 0; i < types.Length; i++)
                     {
                         Enum.TryParse(types[i], out UnivariateDistributionType distType);
-                        distributions.Add(UnivariateDistributionFactory.CreateDistribution(distType));
+                        distributions.Add(componentElements == null
+                            ? UnivariateDistributionFactory.CreateDistribution(distType)
+                            : UnivariateDistributionFactory.CreateDistribution(componentElements[i]));
+                        if (distributions[i].Type != distType)
+                            throw new ArgumentException("The serialized mixture components do not match the component types.", nameof(xElement));
                     }
                 }
                 var mixture = new Mixture(weights.ToArray(), distributions.ToArray());
@@ -1629,7 +1651,8 @@ namespace Numerics.Distributions
                     Enum.TryParse(probTransformAttr.Value, out Transform probabilityTransform);
                     mixture.ProbabilityTransform = probabilityTransform;
                 }
-                var paramsAttr = xElement.Attribute("Parameters");
+                // Nested component elements are complete; the flattened parameters are informational.
+                var paramsAttr = componentElements == null ? xElement.Attribute("Parameters") : null;
                 if (paramsAttr != null)
                 {
                     string[] vals = paramsAttr.Value.Length == 0 ? [] : paramsAttr.Value.Split('|');

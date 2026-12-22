@@ -1478,28 +1478,12 @@ namespace Numerics.Distributions
             return cr;
         }
 
-        /// <summary>The element that nests each component's own serialized form when the flattened parameters cannot restore it.</summary>
-        private const string ComponentsElementName = "Components";
-
-        /// <summary>Whether a component needs its own serialized element to round-trip exactly.</summary>
-        /// <param name="distribution">The component distribution.</param>
-        /// <returns><see langword="true"/> for a composite component (<see cref="Mixture"/> or <see cref="CompetingRisks"/>),
-        /// which cannot be created from its type alone, for a table-backed component whose flattened parameters are
-        /// empty, or for a component with non-default settings outside its parameters; otherwise, <see langword="false"/>.</returns>
-        private static bool RequiresComponentElement(UnivariateDistributionBase distribution)
-        {
-            return distribution is Mixture
-                || distribution is CompetingRisks
-                || distribution.GetParameters.Length != distribution.NumberOfParameters
-                || DistributionNumerics.WriteConfigurationAttributes(distribution, null);
-        }
-
         /// <inheritdoc/>
         /// <remarks>
         /// Components are listed by type and their flattened parameters are joined in one attribute. When any
         /// component cannot be restored from its type and parameters alone (a <see cref="Mixture"/> or nested
-        /// <see cref="CompetingRisks"/>, an <see cref="EmpiricalDistribution"/> or <see cref="KernelDensity"/> table,
-        /// or a non-default setting such as a logarithm base), a <c>Components</c>
+        /// <see cref="CompetingRisks"/>, a <see cref="TruncatedDistribution"/>, an <see cref="EmpiricalDistribution"/> or
+        /// <see cref="KernelDensity"/> table, or a non-default setting such as a logarithm base), a <c>Components</c>
         /// child element is appended holding every component's own <see cref="UnivariateDistributionBase.ToXElement"/>,
         /// which <see cref="FromXElement(XElement)"/> then uses. Other configurations serialize exactly as before.
         /// </remarks>
@@ -1551,14 +1535,7 @@ namespace Numerics.Distributions
             }
             result.Add(corrMatrixElement);
 
-            if (Array.Exists(_distributions, RequiresComponentElement))
-            {
-                var componentsElement = new XElement(ComponentsElementName);
-                for (int i = 0; i < _distributions.Length; i++)
-                    componentsElement.Add(_distributions[i].ToXElement());
-                result.Add(componentsElement);
-            }
-
+            result.Add(DistributionNumerics.CreateComponentsElement(_distributions));
             return result;
         }
 
@@ -1602,7 +1579,7 @@ namespace Numerics.Distributions
 
             // An empty attribute is the serialized form of a distribution without components, which has invalid parameters.
             string[] typeTokens = distributionsAttribute.Value.Length == 0 ? [] : distributionsAttribute.Value.Split('|');
-            var componentElements = xElement.Element(ComponentsElementName)?.Elements().ToArray();
+            var componentElements = xElement.Element(DistributionNumerics.ComponentsElementName)?.Elements().ToArray();
             if (componentElements != null && componentElements.Length != typeTokens.Length)
                 throw new ArgumentException("The serialized competing-risks components do not match the component types.", nameof(xElement));
             var distributions = new UnivariateDistributionBase[typeTokens.Length];
