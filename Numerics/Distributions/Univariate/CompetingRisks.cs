@@ -619,7 +619,7 @@ namespace Numerics.Distributions
                 {
                     var candidate = new double[distribution.GetParameters.Length];
                     for (int j = 0; j < candidate.Length; j++) candidate[j] = parameters[offset++];
-                    error = distribution.ValidateParameters(candidate, false);
+                    error = DistributionNumerics.ValidateComponent(distribution, candidate);
                     if (error != null) break;
                 }
             }

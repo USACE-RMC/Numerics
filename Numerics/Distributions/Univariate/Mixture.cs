@@ -413,7 +413,7 @@ namespace Numerics.Distributions
                     else
                     {
                         double[] parameters = Distributions[i].GetParameters;
-                        error = Distributions[i].ValidateParameters(parameters, false);
+                        error = DistributionNumerics.ValidateComponent(Distributions[i], parameters);
                     }
                     if (error is null && IsZeroInflated && Weights[i] > 0)
                     {
@@ -1046,7 +1046,7 @@ namespace Numerics.Distributions
                     // Nonparametric components expose no flattened scalar parameters.
                     var candidate = new double[Distributions[i].GetParameters.Length];
                     for (int j = 0; j < candidate.Length; j++) candidate[j] = parameters[offset++];
-                    error = Distributions[i].ValidateParameters(candidate, false);
+                    error = DistributionNumerics.ValidateComponent(Distributions[i], candidate);
                     if (error is null && IsZeroInflated && parameters[i] > 0)
                     {
                         var distribution = Distributions[i];

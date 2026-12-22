@@ -705,5 +705,75 @@ namespace Distributions.Univariate
             Assert.IsFalse(invalid.ParametersValid);
             Assert.IsTrue(double.IsNaN(invalid.GetParameters[2]));
         }
+
+        /// <summary>
+        /// A whole-number parameter given a value it cannot hold, not finite or beyond the integer range, leaves the
+        /// distribution invalid: it does not become a large valid number, evaluation is refused, and a stored value of that
+        /// kind is read into an invalid distribution that is written and read again in the same state.
+        /// </summary>
+        [TestMethod]
+        public void Test_WholeNumberParameter_BeyondTheIntegerRange_IsInvalid()
+        {
+            var cases = new (Func<UnivariateDistributionBase> Create, int Index, string Name)[]
+            {
+                (() => new Binomial(0.5, 10), 1, nameof(Binomial.NumberOfTrials)),
+                (() => new ChiSquared(5), 0, nameof(ChiSquared.DegreesOfFreedom)),
+                (() => new InverseChiSquared(5, 1d), 0, nameof(InverseChiSquared.DegreesOfFreedom)),
+            };
+            foreach (var (create, index, name) in cases)
+            {
+                foreach (double value in new[] { double.PositiveInfinity, double.NaN, 1E19, 2147483648d, -1E19 })
+                {
+                    string message = $"{name} = {value}";
+                    var distribution = create();
+                    double[] parameters = distribution.GetParameters;
+                    parameters[index] = value;
+                    Assert.IsNotNull(distribution.ValidateParameters(parameters, false), message);
+                    distribution.SetParameters(parameters);
+                    Assert.IsFalse(distribution.ParametersValid, message);
+                    Assert.IsNotNull(distribution.ValidateParameters(distribution.GetParameters, false), message);
+                    Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => distribution.InverseCDF(0.5d), message);
+                    Assert.IsFalse(UnivariateDistributionFactory.CreateDistribution(distribution.ToXElement()).ParametersValid, message);
+
+                    var mixture = new Mixture(new[] { 0.5d, 0.5d }, new[] { create(), new Normal(0d, 1d) });
+                    double[] flattened = mixture.GetParameters;
+                    flattened[2 + index] = value;
+                    mixture.SetParameters(flattened);
+                    Assert.IsFalse(mixture.ParametersValid, "mixture, " + message);
+                }
+
+                XElement stored = create().ToXElement();
+                stored.SetAttributeValue(name, "1e19");
+                Assert.IsFalse(UnivariateDistributionFactory.CreateDistribution(stored).ParametersValid, name);
+
+                var largest = create();
+                double[] allowed = largest.GetParameters;
+                allowed[index] = int.MaxValue;
+                largest.SetParameters(allowed);
+                Assert.IsTrue(largest.ParametersValid, name);
+                Assert.AreEqual(int.MaxValue, largest.GetParameters[index], 0d, name);
+            }
+        }
+
+        /// <summary>
+        /// A competing-risks distribution or a mixture whose table-backed component is invalid reports invalid parameters,
+        /// before and after an XML round trip.
+        /// </summary>
+        [TestMethod]
+        public void Test_Composites_InvalidTableComponent_IsReported()
+        {
+            var table = new EmpiricalDistribution(new[] { 0d, 1d, 2d }, new[] { 0.1, 0.5, double.PositiveInfinity });
+            Assert.IsFalse(table.ParametersValid);
+            foreach (var composite in new UnivariateDistributionBase[]
+            {
+                new CompetingRisks(new UnivariateDistributionBase[] { table, new Normal(1d, 1d) }),
+                new Mixture(new[] { 0.5d, 0.5d }, new UnivariateDistributionBase[] { table, new Normal(1d, 1d) }),
+            })
+            {
+                Assert.IsFalse(composite.ParametersValid, composite.DisplayName);
+                Assert.IsNotNull(composite.ValidateParameters(composite.GetParameters, false), composite.DisplayName);
+                Assert.IsFalse(UnivariateDistributionFactory.CreateDistribution(composite.ToXElement()).ParametersValid, composite.DisplayName);
+            }
+        }
     }
 }

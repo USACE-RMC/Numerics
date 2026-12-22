@@ -189,8 +189,8 @@ namespace Numerics.Distributions
         /// <param name="v">The degrees of freedom ν (nu). Range: ν > 0.</param>
         public void SetParameters(double v)
         {
-            _degreesOfFreedom = (int)v;
-            _parametersValid = !double.IsNaN(v) && !double.IsInfinity(v) && ValidateParameters(_degreesOfFreedom, false) is null;
+            _degreesOfFreedom = DistributionNumerics.ToWholeNumber(v);
+            _parametersValid = ValidateParameters(_degreesOfFreedom, false) is null;
         }
 
         /// <inheritdoc/>
@@ -225,7 +225,7 @@ namespace Numerics.Distributions
                 if (throwException) throw exception;
                 return exception;
             }
-            return ValidateParameters((int)parameters[0], throwException);
+            return ValidateParameters(DistributionNumerics.ToWholeNumber(parameters[0]), throwException);
         }
 
         /// <inheritdoc/>

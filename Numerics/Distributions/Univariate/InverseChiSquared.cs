@@ -227,7 +227,7 @@ namespace Numerics.Distributions
         /// <inheritdoc/>
         public override void SetParameters(IList<double> parameters)
         {
-            _degreesOfFreedom = (int)parameters[0];
+            _degreesOfFreedom = DistributionNumerics.ToWholeNumber(parameters[0]);
             _sigma = parameters[1];
             _parametersValid = ValidateParameters(parameters, false) is null;
         }
@@ -235,7 +235,7 @@ namespace Numerics.Distributions
         /// <inheritdoc/>
         public override ArgumentOutOfRangeException? ValidateParameters(IList<double> parameters, bool throwException)
         {
-            if (double.IsNaN(parameters[0]) || double.IsInfinity(parameters[0]) || parameters[0] < 1.0d)
+            if (!(parameters[0] >= 1.0d && parameters[0] <= int.MaxValue))
             {
                 if (throwException)
                     throw new ArgumentOutOfRangeException(nameof(DegreesOfFreedom), "The degrees of freedom ν (nu) must greater than or equal to one.");

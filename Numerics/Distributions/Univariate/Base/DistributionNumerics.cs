@@ -151,6 +151,29 @@ namespace Numerics.Distributions
             return distribution.ToXElement().ToString(SaveOptions.DisableFormatting);
         }
 
+        /// <summary>Converts a parameter value to the whole number a distribution holds.</summary>
+        /// <param name="value">The parameter value.</param>
+        /// <returns>The value without its fraction, or <see cref="int.MinValue"/>, which no whole-number parameter accepts,
+        /// for a value that is not a number or lies beyond the integer range.</returns>
+        /// <remarks>A direct cast of such a value gives the largest integer on .NET and the smallest on .NET Framework.</remarks>
+        internal static int ToWholeNumber(double value)
+        {
+            return Math.Abs(value) <= int.MaxValue ? (int)value : int.MinValue;
+        }
+
+        /// <summary>Validates a component of a composite distribution.</summary>
+        /// <param name="distribution">The component distribution.</param>
+        /// <param name="parameters">The flattened parameters of the component; empty for a table-backed component.</param>
+        /// <returns>The validation error, or <see langword="null"/> when the component is valid.</returns>
+        /// <remarks>A table-backed component has no flattened parameters to check, so its own state is reported.</remarks>
+        internal static ArgumentOutOfRangeException? ValidateComponent(UnivariateDistributionBase distribution, double[] parameters)
+        {
+            var error = distribution.ValidateParameters(parameters, false);
+            if (error is null && parameters.Length == 0 && !distribution.ParametersValid)
+                error = new ArgumentOutOfRangeException("Distributions", "The component distribution " + distribution.DisplayName + " is invalid.");
+            return error;
+        }
+
         /// <summary>The element that nests each component's own serialized form when the flattened parameters cannot restore it.</summary>
         internal const string ComponentsElementName = "Components";
 

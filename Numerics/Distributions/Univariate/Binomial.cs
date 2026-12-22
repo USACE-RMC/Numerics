@@ -223,7 +223,7 @@ namespace Numerics.Distributions
         public override void SetParameters(IList<double> parameters)
         {
             _probabilityOfSuccess = parameters[0];
-            _numberOfTrials = (int)parameters[1];
+            _numberOfTrials = DistributionNumerics.ToWholeNumber(parameters[1]);
             _parametersValid = ValidateParameters(parameters, false) is null;
         }
 
@@ -237,7 +237,7 @@ namespace Numerics.Distributions
                     throw new ArgumentOutOfRangeException(nameof(ProbabilityOfSuccess), "Probability must be between 0 and 1.");
                 return new ArgumentOutOfRangeException(nameof(ProbabilityOfSuccess), "Probability must be between 0 and 1.");
             }
-            if (double.IsNaN(parameters[1]) || double.IsInfinity(parameters[1]) || parameters[1] <= 0.0d)
+            if (!(parameters[1] > 0.0d && parameters[1] <= int.MaxValue))
             {
                 if (throwException)
                     throw new ArgumentOutOfRangeException(nameof(NumberOfTrials), "The number of trials (n) must be positive.");

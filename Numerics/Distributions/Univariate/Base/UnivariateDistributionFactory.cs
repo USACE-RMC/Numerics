@@ -179,8 +179,8 @@ namespace Numerics.Distributions
         /// parameter's own setter adjusts is restored as the setter holds it, exactly as when the same value is
         /// assigned in code: a zero standard deviation of a <see cref="Normal"/> becomes the smallest positive scale
         /// the distribution accepts and the distribution reports valid parameters; a finite value for a whole-number
-        /// parameter is converted to an integer, so a fraction is dropped and a value beyond the integer range is held
-        /// at the range limit; and an <see cref="LnNormal"/> whose stored mean or standard deviation is not positive
+        /// parameter is converted to an integer, so a fraction is dropped, and a value beyond the integer range
+        /// makes the distribution invalid; and an <see cref="LnNormal"/> whose stored mean or standard deviation is not positive
         /// and finite holds not-a-number coordinates.
         /// </para>
         /// <para>
