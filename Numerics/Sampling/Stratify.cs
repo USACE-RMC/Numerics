@@ -95,6 +95,22 @@ namespace Numerics.Sampling
         }
 
         /// <summary>
+        /// The largest reversal between neighboring transformed probabilities that is treated as rounding error.
+        /// </summary>
+        private const double ProbabilityRoundingAllowance = 1E-14;
+
+        /// <summary>
+        /// Holds a transformed probability at the previous one when it falls below it by rounding error only.
+        /// </summary>
+        /// <param name="previous">The previous probability.</param>
+        /// <param name="next">The next probability, which should not be smaller.</param>
+        /// <returns><paramref name="previous"/> for a fall within the allowance; otherwise, <paramref name="next"/>.</returns>
+        private static double HoldRoundingDrop(double previous, double next)
+        {
+            return next < previous && previous - next <= ProbabilityRoundingAllowance ? previous : next;
+        }
+
+        /// <summary>
         /// Returns a list of stratified exceedance probability bins given a list of stratified x value bins and a function to transform x values to exceedance probabilities.
         /// The transform function must convert x values in ascending order to exceedance probabilities in descending order.
         /// </summary>
@@ -102,6 +118,10 @@ namespace Numerics.Sampling
         /// <param name="transformFunction">Function to transform x values to exceedance probabilities.
         /// The transform function must convert x values in ascending order to exceedance probabilities in descending order.</param>
         /// <param name="isExhaustive">Determines if the probability bin weights should be collectively exhaustive (i.e., sum to 1).</param>
+        /// <returns>The exceedance probability bins, one per x value bin.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when an exceedance probability rises by more than rounding.</exception>
+        /// <remarks>An exceedance probability that rises by no more than 1E-14 from the previous one is rounding error of the
+        /// transform and is held at the previous one.</remarks>
         public static List<StratificationBin> XToExceedanceProbability(List<StratificationBin> xValues, Func<double, double> transformFunction, bool isExhaustive = true)
         {
             var bins = new List<StratificationBin>();
@@ -110,14 +130,14 @@ namespace Numerics.Sampling
 
             double xl, xu;
             xu = transformFunction(xValues.First().LowerBound);
-            xl = transformFunction(xValues.First().UpperBound);
+            xl = -HoldRoundingDrop(-xu, -transformFunction(xValues.First().UpperBound));
             bins.Add(new StratificationBin(xl, xu));
 
             // transform the bins
             for (int i = 1; i < xValues.Count; i++)
             {
                 xu = xl;
-                xl = transformFunction(xValues[i].UpperBound);
+                xl = -HoldRoundingDrop(-xu, -transformFunction(xValues[i].UpperBound));
                 bins.Add(new StratificationBin(xl, xu));
             }
 
@@ -139,6 +159,10 @@ namespace Numerics.Sampling
         /// <param name="transformFunction">Function to transform x values to non-exceedance probabilities.
         /// The transform function must convert x values in ascending order to non-exceedance probabilities in ascending order.</param>
         /// <param name="isExhaustive">Determines if the probability bin weights should be collectively exhaustive (i.e., sum to 1).</param>
+        /// <returns>The non-exceedance probability bins, one per x value bin.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a non-exceedance probability falls by more than rounding.</exception>
+        /// <remarks>A non-exceedance probability that falls by no more than 1E-14 from the previous one is rounding error of the
+        /// transform and is held at the previous one.</remarks>
         public static List<StratificationBin> XToProbability(List<StratificationBin> xValues, Func<double, double> transformFunction, bool isExhaustive = true)
         {
             var bins = new List<StratificationBin>();
@@ -148,7 +172,7 @@ namespace Numerics.Sampling
             double xl, xu;
             // transform first bin
             xl = transformFunction(xValues.First().LowerBound);
-            xu = transformFunction(xValues.First().UpperBound);
+            xu = HoldRoundingDrop(xl, transformFunction(xValues.First().UpperBound));
             // determine if the first bin weight should ensure exhaustivity
             bins.Add(new StratificationBin(xl, xu, isExhaustive ? xu : xu - xl));
 
@@ -156,12 +180,12 @@ namespace Numerics.Sampling
             for (int i = 1; i < xValues.Count - 1; i++)
             {
                 xl = xu;
-                xu = transformFunction(xValues[i].UpperBound);
+                xu = HoldRoundingDrop(xl, transformFunction(xValues[i].UpperBound));
                 bins.Add(new StratificationBin(xl, xu));
             }
             // transform the last bin
             xl = xu;
-            xu = transformFunction(xValues.Last().UpperBound);
+            xu = HoldRoundingDrop(xl, transformFunction(xValues.Last().UpperBound));
             // determine if the last bin weight should ensure exhaustivity
             bins.Add(new StratificationBin(xl, xu, isExhaustive ? 1.0d - xl : xu - xl));
             

@@ -341,5 +341,41 @@ namespace Sampling
             Assert.AreEqual(2, bins.BinarySearch(new StratificationBin(0.25, 0.5)));
         }
 
+        /// <summary>
+        /// A probability that falls by rounding between neighboring values is held at the previous value, so the bins stay
+        /// contiguous with nonnegative widths and weights that sum to one.
+        /// </summary>
+        [TestMethod]
+        public void Test_XToProbability_HoldsRoundingDrops()
+        {
+            var xValues = Stratify.XValues(new StratificationOptions(0d, 4d, 4));
+            double[] cdf = { 0.25d, 0.5d, 0.5d - 7E-16, 0.75d, 0.75d - 9E-15 };
+
+            var bins = Stratify.XToProbability(xValues, x => cdf[(int)x]);
+            CollectionAssert.AreEqual(new[] { 0.25d, 0.5d, 0.5d, 0.75d }, bins.Select(b => b.LowerBound).ToArray());
+            CollectionAssert.AreEqual(new[] { 0.5d, 0.5d, 0.75d, 0.75d }, bins.Select(b => b.UpperBound).ToArray());
+            Assert.AreEqual(1d, bins.Sum(b => b.Weight), 1E-15);
+
+            var exceedance = Stratify.XToExceedanceProbability(xValues, x => 1d - cdf[(int)x]);
+            CollectionAssert.AreEqual(new[] { 0.5d, 0.5d, 0.25d, 0.25d }, exceedance.Select(b => b.LowerBound).ToArray());
+            CollectionAssert.AreEqual(new[] { 0.75d, 0.5d, 0.5d, 0.25d }, exceedance.Select(b => b.UpperBound).ToArray());
+            Assert.AreEqual(1d, exceedance.Sum(b => b.Weight), 1E-15);
+        }
+
+        /// <summary>
+        /// A transform that falls by more than rounding is still rejected, in the first, an inner, and the last bin.
+        /// </summary>
+        [TestMethod]
+        public void Test_XToProbability_RejectsDecreasingTransform()
+        {
+            var xValues = Stratify.XValues(new StratificationOptions(0d, 3d, 3));
+            foreach (int index in new[] { 1, 2, 3 })
+            {
+                double[] cdf = { 0.2d, 0.4d, 0.6d, 0.8d };
+                cdf[index] = cdf[index - 1] - 1E-13;
+                Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Stratify.XToProbability(xValues, x => cdf[(int)x]));
+                Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Stratify.XToExceedanceProbability(xValues, x => 1d - cdf[(int)x]));
+            }
+        }
     }
 }
