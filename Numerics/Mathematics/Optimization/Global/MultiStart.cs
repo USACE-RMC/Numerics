@@ -130,9 +130,27 @@ namespace Numerics.Mathematics.Optimization
         public double LocalRelativeTolerance { get; set; } = 1E-8;
 
         /// <summary>
+        /// The maximum number of function evaluations of each local search. Default = int.MaxValue, no limit.
+        /// </summary>
+        /// <remarks>
+        /// A local search that reaches the limit stops, its best point is kept, and the next start runs. The limit also
+        /// applies to the final polish; when the polish reaches it, the run ends with
+        /// <see cref="OptimizationStatus.MaximumFunctionEvaluationsReached"/>. <see cref="Optimizer.MaxFunctionEvaluations"/>
+        /// still limits the whole run.
+        /// </remarks>
+        public int LocalMaxFunctionEvaluations { get; set; } = int.MaxValue;
+
+        /// <summary>
         /// If true (default), then a final local search is used to polish the best population member at the end, which can improve the optimization slightly. 
         /// </summary>
         public bool Polish { get; set; } = true;
+
+        /// <inheritdoc/>
+        protected override void Validate()
+        {
+            base.Validate();
+            if (LocalMaxFunctionEvaluations < 10) throw new ArgumentOutOfRangeException(nameof(LocalMaxFunctionEvaluations), "The maximum number of function evaluations of a local search must be at least 10.");
+        }
 
         /// <inheritdoc/>
         protected override void Optimize()
@@ -213,7 +231,7 @@ namespace Numerics.Mathematics.Optimization
 
             // A local solver needs at least 10 evaluations. With fewer left, this optimizer's own cap in
             // Evaluate still stops the search, which then ends with MaximumFunctionEvaluationsReached.
-            int localBudget = Math.Max(10, MaxFunctionEvaluations - FunctionEvaluations);
+            int localBudget = Math.Min(LocalMaxFunctionEvaluations, Math.Max(10, MaxFunctionEvaluations - FunctionEvaluations));
             // Evaluate throws at the cap only when ReportFailure is true; otherwise it sets localCancel. Every
             // later call then stops the local search, as the cap would, so no evaluation exceeds the cap.
             Func<double[], double> objective = x =>

@@ -293,6 +293,27 @@ def test_multi_start_methods_find_the_three_hump_camel_minimum(factory) -> None:
         assert any(p.minimized for p in optimizer.sampled_points)
 
 
+def test_multi_start_limits_each_local_search() -> None:
+    # Arrange
+    counts: list[int] = []
+
+    def counted(x: np.ndarray) -> float:
+        counts.append(1)
+        return rosenbrock(x)
+
+    optimizer = MultiStart(counted, [-1.2, 1.0], [-5.0, -5.0], [5.0, 5.0], method=LocalMethod.NELDER_MEAD,
+                           max_iterations=10, polish=False, compute_hessian=False)
+    assert optimizer.local_max_function_evaluations == 2**31 - 1
+    unlimited = optimizer.minimize().function_evaluations
+    counts.clear()
+    # Act
+    optimizer.local_max_function_evaluations = 20
+    result = optimizer.minimize()
+    # Assert
+    assert result.function_evaluations == len(counts) <= 200 < unlimited
+    assert result.iterations == 10
+
+
 def test_maximize_reports_the_objective_with_its_sign() -> None:
     # Arrange
     def bump(x: np.ndarray) -> float:

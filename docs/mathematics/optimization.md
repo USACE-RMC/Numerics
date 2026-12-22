@@ -690,6 +690,8 @@ Console.WriteLine($"Best solution: [{ms.BestParameterSet.Values[0]:F6}, {ms.Best
 
 **Disadvantages**: May waste evaluations in same basin of attraction.
 
+Set `LocalMaxFunctionEvaluations` to limit each local search when one start could use most of the evaluations. A search that reaches the limit stops, its best point is kept, and the next start runs. There is no limit by default. If the limit stops the final polish, the run ends with `MaximumFunctionEvaluationsReached`.
+
 Completing all the starts is the normal end, so the run reports the status of the final polish (`Success` in a normal run) and computes the Hessian.
 
 ### MLSL (Multi-Level Single Linkage)

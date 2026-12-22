@@ -704,5 +704,54 @@ namespace Mathematics.Optimization
                 Assert.IsLessThanOrEqualTo(272, solver.FunctionEvaluations, $"ReportFailure {reportFailure}");
             }
         }
+
+        /// <summary>
+        /// The limit on each local search stops a start that would use many evaluations, and the remaining starts still run.
+        /// </summary>
+        [TestMethod]
+        public void Test_LocalMaxFunctionEvaluations()
+        {
+            static double Rosenbrock(double[] x) => 100 * (x[1] - x[0] * x[0]) * (x[1] - x[0] * x[0]) + (1 - x[0]) * (1 - x[0]);
+            foreach (LocalMethod method in new[] { LocalMethod.BFGS, LocalMethod.NelderMead, LocalMethod.Powell, LocalMethod.LBFGSB })
+            {
+                MultiStart Create() => new MultiStart(Rosenbrock, 2, new[] { -1.2, 1d }, new[] { -5d, -5d }, new[] { 5d, 5d }, method) { MaxIterations = 10, ComputeHessian = false };
+
+                // Off by default, and a limit that no search reaches changes nothing.
+                var unlimited = Create();
+                Assert.AreEqual(int.MaxValue, unlimited.LocalMaxFunctionEvaluations);
+                unlimited.Minimize();
+                var same = Create();
+                same.LocalMaxFunctionEvaluations = unlimited.FunctionEvaluations;
+                same.Minimize();
+                Assert.AreEqual(OptimizerFingerprint.Of(unlimited), OptimizerFingerprint.Of(same), $"{method}");
+
+                // Every start runs, and none uses more than the limit.
+                var limited = Create();
+                limited.LocalMaxFunctionEvaluations = 20;
+                limited.Polish = false;
+                limited.Minimize();
+                Assert.AreEqual(OptimizationStatus.Success, limited.Status, $"{method}");
+                Assert.AreEqual(10, limited.Iterations, $"{method}");
+                Assert.IsLessThanOrEqualTo(200, limited.FunctionEvaluations, $"{method}");
+                Assert.IsLessThan(unlimited.FunctionEvaluations, limited.FunctionEvaluations, $"{method}");
+
+                // The total budget still ends the run.
+                var budget = Create();
+                budget.LocalMaxFunctionEvaluations = 20;
+                budget.MaxFunctionEvaluations = 50;
+                budget.Minimize();
+                Assert.AreEqual(OptimizationStatus.MaximumFunctionEvaluationsReached, budget.Status, $"{method}");
+                Assert.AreEqual(50, budget.FunctionEvaluations, $"{method}");
+            }
+
+            // A polish that the limit stops is reported as stopped by an evaluation limit.
+            var polished = new MultiStart(Rosenbrock, 2, new[] { -1.2, 1d }, new[] { -5d, -5d }, new[] { 5d, 5d }, LocalMethod.NelderMead) { MaxIterations = 10, LocalMaxFunctionEvaluations = 20 };
+            polished.Minimize();
+            Assert.AreEqual(OptimizationStatus.MaximumFunctionEvaluationsReached, polished.Status);
+            Assert.AreEqual(10, polished.Iterations);
+
+            polished.LocalMaxFunctionEvaluations = 9;
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => polished.Minimize());
+        }
     }
 }

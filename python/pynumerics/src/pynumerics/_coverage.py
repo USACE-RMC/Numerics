@@ -3137,6 +3137,7 @@ COVERAGE: dict[str, Entry] = {
             '.ctor': '__init__',
             'InitialValues': 'initial_values',
             'LocalAbsoluteTolerance': 'local_absolute_tolerance',
+            'LocalMaxFunctionEvaluations': 'local_max_function_evaluations',
             'LocalRelativeTolerance': 'local_relative_tolerance',
             'LowerBounds': 'lower_bounds',
             'Method': 'method',

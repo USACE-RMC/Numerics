@@ -1108,6 +1108,10 @@ class MultiStart(_MultiStartSearch):
                                       method), (objective,))
         self._configure(settings)
 
+    local_max_function_evaluations = _setting(
+        "LocalMaxFunctionEvaluations", int,
+        "Evaluation limit of each local search, no limit by default (``LocalMaxFunctionEvaluations``).")
+
 
 @dataclass(frozen=True, eq=False, slots=True)
 class SamplePoint:
