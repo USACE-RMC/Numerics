@@ -227,5 +227,21 @@ namespace Distributions.Regional
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new RegionalGrowthCurveAccuracy(gev, type, two, F, realizations: 1));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new RegionalGrowthCurveAccuracy(gev, type, two, F, maxDegreeOfParallelism: 0));
         }
+
+        /// <summary>
+        /// A ratio of the estimated to the true growth factor that is not positive bounds nothing, so both error bounds are
+        /// infinite there, as in regquantbounds of lmomRFA.
+        /// </summary>
+        [TestMethod]
+        public void Bounds_AreInfiniteForRatiosThatAreNotPositive()
+        {
+            var accuracy = new RegionalGrowthCurveAccuracy(new Exponential(0d, 1d), UnivariateDistributionType.GeneralizedExtremeValue,
+                new[] { 60, 60, 60 }, new[] { 0.01, 0.9 });
+            Assert.IsLessThan(0d, accuracy.UpperRatios[0]);
+            Assert.AreEqual(double.PositiveInfinity, accuracy.LowerBounds[0]);
+            Assert.AreEqual(double.PositiveInfinity, accuracy.UpperBounds[0]);
+            Assert.AreEqual(accuracy.GrowthFactors[1] / accuracy.UpperRatios[1], accuracy.LowerBounds[1], 0d);
+            Assert.AreEqual(accuracy.GrowthFactors[1] / accuracy.LowerRatios[1], accuracy.UpperBounds[1], 0d);
+        }
     }
 }

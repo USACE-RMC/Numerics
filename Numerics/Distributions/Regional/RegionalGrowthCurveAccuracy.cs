@@ -250,7 +250,7 @@ namespace Numerics.Distributions.Regional
                 Array.Sort(column);
                 _lowerRatios[k] = Statistics.Percentile(column, tail, true);
                 _upperRatios[k] = Statistics.Percentile(column, 1d - tail, true);
-                _lowerBounds[k] = _growthFactors[k] / _upperRatios[k];
+                _lowerBounds[k] = _upperRatios[k] <= 0d ? double.PositiveInfinity : _growthFactors[k] / _upperRatios[k];
                 _upperBounds[k] = _lowerRatios[k] <= 0d ? double.PositiveInfinity : _growthFactors[k] / _lowerRatios[k];
             }
         }
@@ -316,7 +316,8 @@ namespace Numerics.Distributions.Regional
         public ReadOnlyCollection<double> UpperRatios => Array.AsReadOnly(_upperRatios);
 
         /// <summary>
-        /// Gets the lower error bounds q(F) / R_U of the growth factors; NaN where the parent's growth factor is not positive.
+        /// Gets the lower error bounds q(F) / R_U of the growth factors; positive infinity where R_U is not positive, and
+        /// NaN where the parent's growth factor is not positive.
         /// </summary>
         public ReadOnlyCollection<double> LowerBounds => Array.AsReadOnly(_lowerBounds);
 

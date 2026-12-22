@@ -92,6 +92,7 @@ Points to know:
 - **Correlation.** Without a matrix the sites are independent. With one, each year is a draw of a Gaussian copula, or of a t copula when `degreesOfFreedom` is given, whose sites are more often extreme in the same year. Correlation widens the bounds. The matrix must be positive definite.
 - **Years.** Record lengths are counted from a common first year. When sites have other or missing years, pass a `bool[,]` of the years each site has; only shared years are correlated.
 - **Parent.** Any distribution with a positive mean can be the parent, such as the kappa of `RegionalHomogeneityTest.KappaParameters`. The bias then includes that of choosing another distribution.
+- **Bounds.** A ratio $R_L$ or $R_U$ that is not positive gives an infinite bound, which happens for growth factors near zero.
 - **Failures.** A simulated region that cannot be fitted is left out and counted in `FailedRealizations`.
 - **Site quantiles.** `SimulatedSiteMeans()` and `SimulatedParameters()` return one row per fitted region, for the accuracy of $l_1^{(i)} \hat{q}(F)$.
 
