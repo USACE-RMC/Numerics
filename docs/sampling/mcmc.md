@@ -450,7 +450,7 @@ where:
 
 - $\gamma = 2.38 / \sqrt{2d}$ is the default jump rate (`Jump` property), with $d$ the number of parameters
 - $z_{R_1}$ and $z_{R_2}$ are two randomly selected states from the **population matrix** (a memory of past states from all chains)
-- $e \sim \mathcal{N}(0, b^2)$ is a small noise perturbation with default $b = 10^{-3}$ (`Noise` property)
+- $e \sim \mathcal{N}(0, b^2)$ is a small noise perturbation with default $b = 10^{-12}$ (`Noise` property)
 - $R_1$ and $R_2$ are drawn uniformly without replacement from $\lbrace 1, 2, \ldots, M\rbrace$, where $M$ is the current size of the population matrix
 
 The proposal is accepted using the standard Metropolis ratio in log space:
@@ -481,6 +481,13 @@ Console.WriteLine($"Generated {samples.Count} samples from {demcz.NumberOfChains
 // DEMCz is particularly effective for multimodal posteriors
 ```
 
+**Sizing the chains.** The original differential evolution sampler needs about $2d$ chains, because its proposals come from the current states only. DEMCz and DEMCzs draw them from the history of all chains, so the number of chains does not have to grow with the number of parameters [[4]](#4).
+
+- Use at least 3 chains; fewer raise an error. The default of 4 suits most problems.
+- Add chains to use more processor cores, to compare more independent starts in the convergence checks, or to cover separated modes. More chains do not replace longer chains: each one still needs its own warmup.
+- Give the history enough states at the start. `InitialIterations` should be at least 10 times the number of parameters, and not less than the number of chains. The defaults are 400 for DEMCz and 100 times the number of parameters for DEMCzs. They are set in the constructor and do not follow a later change of `NumberOfChains`, so for DEMCz with more than 40 parameters set `InitialIterations` yourself.
+- The work is `TotalTransitionCount` likelihood evaluations or fewer, plus `InitialIterations`, so doubling the chains at the same `Iterations` nearly doubles the work.
+
 **When to use DEMCz:**
 - High-dimensional problems (20+ parameters)
 - Multimodal posteriors
@@ -500,7 +507,7 @@ Enhanced version with improved mixing:
 ```cs
 var demczs = new DEMCzs(priors, logLikelihood);
 
-demczs.NumberOfChains = 12;      // Even more chains recommended
+demczs.NumberOfChains = 12;      // More starts for the convergence checks
 demczs.WarmupIterations = 2000;
 demczs.Iterations = 5000;
 

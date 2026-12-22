@@ -298,5 +298,19 @@ namespace Distributions.Univariate
             var kde = new KernelDensity(sample);
             Assert.AreEqual(10d, kde.Mode, 1E-6);
         }
+
+        /// <summary>
+        /// A sample with one point has a density but no distribution function between its ends, which is reported as not a number.
+        /// </summary>
+        [TestMethod]
+        public void Test_SinglePoint_HasNoCdf()
+        {
+            var kde = new KernelDensity(new[] { 5d });
+            Assert.AreEqual(kde.Minimum, kde.Maximum, 0d);
+            Assert.IsTrue(double.IsNaN(kde.CDF(5d)));
+            Assert.IsTrue(double.IsNaN(kde.InverseCDF(0.5d)));
+            Assert.AreEqual(0d, kde.CDF(4d), 0d);
+            Assert.AreEqual(1d, kde.CDF(6d), 0d);
+        }
     }
 }

@@ -1276,6 +1276,8 @@ double quantile = kde.InverseCDF(0.75);
 
 `Mode` is the global maximum of the estimate over its central 99.8%: the density is ranked on a grid with spacing at most a quarter of the bandwidth, using the linearly binned estimate (Wand and Jones, 1995), and the highest peaks are polished with Brent's method on the exact density. A bimodal estimate returns its taller peak.
 
+A sample whose points are all equal, such as a sample with one point, has no spread. Its `CDF` at that point and its `InverseCDF` between 0 and 1 return `double.NaN`.
+
 ### PERT Distributions
 
 For expert judgment and project management:

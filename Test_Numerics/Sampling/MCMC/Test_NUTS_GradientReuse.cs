@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Numerics.Distributions;
 using Numerics.Mathematics.LinearAlgebra;
@@ -124,12 +125,26 @@ namespace Sampling.MCMC
         }
 
         /// <summary>
+        /// Ends the test as inconclusive on a processor other than x64, where the reference trajectory was captured.
+        /// </summary>
+        /// <remarks>
+        /// Other processors fuse a multiplication and an addition. A last-digit difference can change one tree or
+        /// acceptance decision, after which the whole trajectory differs, so no tolerance on the draws or counts is sound.
+        /// </remarks>
+        private static void RequireReferenceArchitecture()
+        {
+            if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
+                Assert.Inconclusive("The reference trajectory was captured on x64.");
+        }
+
+        /// <summary>
         /// Runs the fixed configuration and asserts every compared draw against its reference bit pattern.
         /// </summary>
         /// <param name="adapt">Whether to adapt the diagonal mass matrix.</param>
         /// <param name="expected">The reference bit patterns, by chain, then draw, then coordinate.</param>
         private static void AssertGoldenDraws(bool adapt, long[] expected)
         {
+            RequireReferenceArchitecture();
             var sampler = BuildSampler(adapt, Gradient);
             sampler.Sample();
 
@@ -209,6 +224,7 @@ namespace Sampling.MCMC
         [TestMethod]
         public void Test_NUTS_GradientReuse_ReducesGradientEvaluations()
         {
+            RequireReferenceArchitecture();
             Assert.AreEqual(AdaptedMetricGradientCalls, CountGradientEvaluations(true),
                 "The adapted-metric gradient evaluation count changed; before the memo it was 8,568. " +
                 "Check the companion bitwise tests first: if they also moved the trajectory changed and " +

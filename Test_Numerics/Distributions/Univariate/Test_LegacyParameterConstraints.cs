@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Numerics.Distributions;
 
 namespace Distributions
@@ -892,11 +893,17 @@ namespace Distributions
             Assert.AreSame(legacyFailure, actual.Data["LegacyParameterConstraintsFailure"]);
         }
 
+        /// <summary>Compares exactly on x64, where the values were captured, and within a small tolerance elsewhere.</summary>
+        /// <param name="expected">The captured values.</param>
+        /// <param name="actual">The computed values.</param>
+        /// <param name="label">The name of the array in failure messages.</param>
+        /// <remarks>Other processors fuse a multiplication and an addition, which moves the last digits.</remarks>
         private static void AssertArray(double[] expected, double[] actual, string label)
         {
+            bool exact = RuntimeInformation.ProcessArchitecture == Architecture.X64;
             Assert.HasCount(expected.Length, actual, label);
             for (int i = 0; i < expected.Length; i++)
-                Assert.AreEqual(expected[i], actual[i], $"{label}[{i}]");
+                Assert.AreEqual(expected[i], actual[i], exact ? 0d : 1E-12 * Math.Max(1d, Math.Abs(expected[i])), $"{label}[{i}]");
         }
     }
 }

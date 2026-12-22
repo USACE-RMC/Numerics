@@ -1430,5 +1430,29 @@ namespace Distributions.Univariate
         }
 
         #endregion
+
+        /// <summary>
+        /// Two perfectly negatively dependent variables have the Fréchet-Hoeffding bounds as their probabilities: the
+        /// smaller is below x with probability min(1, F1 + F2), and the larger with probability max(0, F1 + F2 - 1).
+        /// </summary>
+        [TestMethod]
+        public void Test_PerfectlyNegative_MinimumAndMaximumRules()
+        {
+            Normal first = new(60d, 20d), second = new(50d, 15d);
+            foreach (bool minimum in new[] { true, false })
+            {
+                var risks = new CompetingRisks(new IUnivariateDistribution[] { first, second })
+                {
+                    Dependency = Probability.DependencyType.PerfectlyNegative,
+                    MinimumOfRandomVariables = minimum
+                };
+                foreach (double x in new[] { 20d, 40d, 55d, 60d, 80d, 100d })
+                {
+                    double sum = first.CDF(x) + second.CDF(x);
+                    double expected = minimum ? Math.Min(1d, sum) : Math.Max(0d, sum - 1d);
+                    Assert.AreEqual(expected, risks.CDF(x), 5E-5, $"minimum rule {minimum}, x = {x}");
+                }
+            }
+        }
     }
 }

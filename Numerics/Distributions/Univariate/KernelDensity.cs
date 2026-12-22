@@ -21,6 +21,10 @@ namespace Numerics.Distributions
     ///     Haden Smith, USACE Risk Management Center, cole.h.smith@usace.army.mil
     /// </para>
     /// <para>
+    /// A sample whose points are all equal has no spread to estimate a distribution function from. <see cref="CDF"/> at that
+    /// point and <see cref="InverseCDF"/> between 0 and 1 then return <see cref="double.NaN"/>.
+    /// </para>
+    /// <para>
     /// <b> References: </b>
     /// <list type="bullet">
     /// <item><description>
