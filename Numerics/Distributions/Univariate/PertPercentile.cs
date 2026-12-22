@@ -65,7 +65,11 @@ namespace Numerics.Distributions
             SetParameters(fifth, fiftieth, ninetyFifth);
         }
 
-        private bool _parametersSolved = false;
+        /// <summary>
+        /// Whether <see cref="_beta"/> holds the solution for the current percentiles. It is volatile and is set after the
+        /// solution is stored, so a thread that reads true also reads the solution.
+        /// </summary>
+        private volatile bool _parametersSolved = false;
         private GeneralizedBeta _beta = new GeneralizedBeta();
         private double _5th;
         private double _50th;
@@ -376,6 +380,11 @@ namespace Numerics.Distributions
         /// <summary>
         /// Solve the PERT parameters (min, mode, max) given the percentiles.
         /// </summary>
+        /// <remarks>
+        /// The solution is stored once, when it is complete. Several threads may therefore evaluate a distribution whose
+        /// percentiles are set but not yet solved: each solves for the same values. Setting a percentile while another
+        /// thread evaluates the distribution is not supported.
+        /// </remarks>
         public void SolveParameters()
         {
             if (_parametersValid == false) return;
@@ -392,11 +401,11 @@ namespace Numerics.Distributions
                 return;
             }
 
-            _beta = GeneralizedBeta.PERT(fifth, fiftieth, ninetyFifth);
+            GeneralizedBeta start = GeneralizedBeta.PERT(fifth, fiftieth, ninetyFifth);
             // Set wide bounds
             double min = fifth - (ninetyFifth - fifth) * 2;
             double max = ninetyFifth + (ninetyFifth - fifth) * 2;
-            var Initials = new double[] { _beta.Min, _beta.Mode, _beta.Max };
+            var Initials = new double[] { start.Min, start.Mode, start.Max };
             var Lowers = new double[] { min, min, min };
             var Uppers = new double[] { max, max, max };
 

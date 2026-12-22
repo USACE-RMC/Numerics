@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Numerics.Mathematics.Integration;
 using Numerics.Distributions;
@@ -489,6 +491,29 @@ namespace Distributions.Univariate
                 new System.Xml.Linq.XAttribute("Parameters", "10|5|1"),
                 new System.Xml.Linq.XAttribute("BetaParameters", "2|2|0|1"));
             Assert.IsFalse(PertPercentile.FromXElement(reversed)!.ParametersValid);
+        }
+
+        /// <summary>
+        /// A thread that reads a distribution while another thread solves it finds the shape before the solution or the
+        /// solution, and never a value in between.
+        /// </summary>
+        [TestMethod]
+        public void Test_SolveParameters_StoresTheSolutionOnce()
+        {
+            UnivariateDistributionBase[] distributions = { new PertPercentile(0.01, 0.1, 0.4), new PertPercentileZ(0.01, 0.1, 0.4) };
+            foreach (var dist in distributions)
+            {
+                string Shape() => dist.ToXElement().Attribute("BetaParameters")!.Value;
+                string before = Shape();
+                var seen = new HashSet<string>();
+                var solver = new Thread(() => dist.InverseCDF(0.3));
+                solver.Start();
+                while (solver.IsAlive) seen.Add(Shape());
+                solver.Join();
+                seen.Remove(before);
+                seen.Remove(Shape());
+                Assert.IsEmpty(seen, $"{dist.DisplayName}: {string.Join("; ", seen)}");
+            }
         }
     }
 }
