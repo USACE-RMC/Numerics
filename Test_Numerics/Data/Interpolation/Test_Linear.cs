@@ -621,8 +621,7 @@ namespace Data.Interpolation
         }
 
         /// <summary>
-        /// An interval index outside the table is an error. Values held in arrays are read directly, so the error
-        /// is the array's own; values held in another list raise the list's.
+        /// An interval index outside the table is the same error for values held in arrays and in other lists.
         /// </summary>
         [TestMethod]
         public void Test_BaseInterpolate_IndexOutsideTheTable_Throws()
@@ -632,8 +631,8 @@ namespace Data.Interpolation
             var fromArrays = new Linear(xs, ys);
             var fromLists = new Linear(xs.ToList(), ys.ToList());
 
-            Assert.ThrowsExactly<IndexOutOfRangeException>(() => fromArrays.BaseInterpolate(1.5, 2));
-            Assert.ThrowsExactly<IndexOutOfRangeException>(() => fromArrays.BaseInterpolate(1.5, -1));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => fromArrays.BaseInterpolate(1.5, 2));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => fromArrays.BaseInterpolate(1.5, -1));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => fromLists.BaseInterpolate(1.5, 2));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => fromLists.BaseInterpolate(1.5, -1));
 

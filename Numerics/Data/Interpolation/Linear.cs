@@ -69,13 +69,8 @@ namespace Numerics.Data
         public Transform YTransform { get; set; } = Transform.None;
 
         /// <inheritdoc/>
-        /// <exception cref="IndexOutOfRangeException">
-        /// Thrown when <paramref name="index"/> is not an interval of the table, <paramref name="x"/> lies inside the
-        /// table, no transform is set, and both value lists are arrays.
-        /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
-        /// Thrown when <paramref name="index"/> is not an interval of the table and <paramref name="x"/> lies inside
-        /// the table, with a transform set or a value list that is not an array.
+        /// Thrown when <paramref name="index"/> is not an interval of the table and <paramref name="x"/> lies inside the table.
         /// </exception>
         public override double BaseInterpolate(double x, int index)
         {
@@ -164,12 +159,15 @@ namespace Numerics.Data
         /// <param name="x">The value to interpolate.</param>
         /// <param name="index">The zero-based index of the lower bound of the interpolation interval.</param>
         /// <returns>The interpolated value; the same arithmetic as the general path.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="index"/> is not an interval of the table and <paramref name="x"/> lies inside the table.</exception>
         private double BaseInterpolate(double[] xs, double[] ys, double x, int index)
         {
             if ((SortOrder == SortOrder.Ascending && x <= xs[0]) ||
                 (SortOrder == SortOrder.Descending && x >= xs[0])) return ys[0];
             if ((SortOrder == SortOrder.Ascending && x >= xs[Count - 1]) ||
                 (SortOrder == SortOrder.Descending && x <= xs[Count - 1])) return ys[Count - 1];
+            if ((uint)index >= (uint)(Count - 1))
+                throw new ArgumentOutOfRangeException(nameof(index), "The index is not an interval of the table.");
             double x1 = xs[index], x2 = xs[index + 1], y1 = ys[index], y2 = ys[index + 1];
             double y = (x2 - x1) == 0 ? y1 : y1 + (x - x1) / (x2 - x1) * (y2 - y1);
             if (double.IsNaN(y)) y = OrderedPairedData.InfiniteEndpointLimit(x, x1, x2, y1, y2);
