@@ -20,7 +20,7 @@ The library is designed for engineers, scientists, and researchers who need reli
 - Uncertainty analysis via bootstrap resampling
 - Bivariate copulas for dependency modeling
 - Multivariate distributions (Normal, Student-t, Dirichlet, Multinomial)
-- Regional frequency analysis (Hosking-Wallis discordancy, heterogeneity, goodness of fit, and regional growth curves)
+- Regional frequency analysis (Hosking-Wallis discordancy, heterogeneity, goodness of fit, and regional growth curves with their simulated accuracy)
 
 ### Statistical Analysis
 - Comprehensive goodness-of-fit metrics (NSE, KGE, RMSE, PBIAS, AIC/BIC)
@@ -163,7 +163,7 @@ var results = sampler.Output;
 | [Uncertainty Analysis](distributions/uncertainty-analysis.md) | Bootstrap and confidence intervals |
 | [Copulas](distributions/copulas.md) | Dependency modeling with copulas |
 | [Multivariate Distributions](distributions/multivariate.md) | Multivariate Normal, Student-t, Dirichlet, Multinomial |
-| [Regional Frequency Analysis](distributions/regional.md) | Hosking-Wallis discordancy, heterogeneity, goodness of fit and regional growth curves |
+| [Regional Frequency Analysis](distributions/regional.md) | Hosking-Wallis discordancy, heterogeneity, goodness of fit, regional growth curves and their accuracy |
 | **Functions** | |
 | [Univariate Functions](functions/index.md) | Uncertain univariate function forms, composition, posterior ensembles, and link functions |
 | **Machine Learning** | |

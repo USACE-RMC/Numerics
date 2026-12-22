@@ -1750,6 +1750,28 @@ COVERAGE: dict[str, Entry] = {
             'SiteQuantiles': 'site_quantiles',
         },
     ),
+    'Numerics.Distributions.Regional.RegionalGrowthCurveAccuracy': Wrapped(
+        'pynumerics.regional.RegionalGrowthCurveAccuracy',
+        members={
+            '.ctor': '__init__',
+            'DegreesOfFreedom': 'degrees_of_freedom',
+            'DistributionType': 'distribution_type',
+            'FailedRealizations': 'failed_realizations',
+            'GrowthFactors': 'growth_factors',
+            'Level': 'level',
+            'LowerBounds': 'lower_bounds',
+            'LowerRatios': 'lower_ratios',
+            'Probabilities': 'probabilities',
+            'Realizations': 'realizations',
+            'RelativeBias': 'relative_bias',
+            'RelativeRMSE': 'relative_rmse',
+            'Seed': 'seed',
+            'SimulatedParameters': 'simulated_parameters',
+            'SimulatedSiteMeans': 'simulated_site_means',
+            'UpperBounds': 'upper_bounds',
+            'UpperRatios': 'upper_ratios',
+        },
+    ),
     'Numerics.Distributions.Regional.RegionalHomogeneityTest': Wrapped(
         'pynumerics.regional.RegionalHomogeneityTest',
         members={

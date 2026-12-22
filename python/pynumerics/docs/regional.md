@@ -21,6 +21,29 @@ No Python package provides it.
 Distributions are named by Hosking's abbreviation (`"GNO"`) or by the `UnivariateDistributionType` name
 (`"GeneralizedNormal"`).
 
+## Accuracy of the growth curve
+
+`RegionalGrowthCurveAccuracy` simulates regions with the sites' record lengths and refits the growth curve to each one
+(section 6.4), as `lmomRFA::regsimq` does. It gives the relative bias, the relative RMSE and the error bounds of the
+growth factors. The sites are independent unless you pass a correlation matrix; `degrees_of_freedom` replaces the
+Gaussian copula by a t copula, whose sites share their largest values. Pass a boolean `(sites, years)` array instead of
+the record lengths when the sites have different or missing years.
+
+```python
+from pynumerics import regional
+
+curve = regional.RegionalGrowthCurve.from_ratios("GEV", 0.3, 0.25)
+accuracy = regional.RegionalGrowthCurveAccuracy(
+    curve.get_distribution(), "GEV", [20, 35, 50], [0.9, 0.99],
+    correlation=[[1.0, 0.6, 0.4], [0.6, 1.0, 0.5], [0.4, 0.5, 1.0]])
+print(accuracy.growth_factors, accuracy.relative_rmse)
+print(accuracy.lower_bounds, accuracy.upper_bounds)       # the 90% error bounds
+print(accuracy.failed_realizations)                       # simulated regions the GEV could not be fitted to
+```
+
+`simulated_site_means()` and `simulated_parameters()` return the refitted index floods and growth curves, one row per
+realization, for the accuracy of site quantiles.
+
 ## The North Cascades example
 
 The 19 sites of CASCADES.DAT in Hosking's LMOMENTS package reproduce CASCADES.OUT: the discordancy, regional means,

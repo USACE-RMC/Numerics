@@ -9,6 +9,7 @@ The `Numerics.Distributions.Regional` namespace implements the regional frequenc
 | `RegionalData` | Site names, record lengths, means and L-moment ratios; regional averages and discordancy |
 | `RegionalHomogeneityTest` | Heterogeneity measures H1, H2, H3 and goodness-of-fit measures Z by kappa simulation |
 | `RegionalGrowthCurve` | Growth curve fitted to the regional L-moments, growth factors and site quantiles |
+| `RegionalGrowthCurveAccuracy` | Bias, RMSE and error bounds of the growth factors by simulation of regions |
 
 ## Regional Data
 
@@ -60,6 +61,42 @@ where $\tau_4^{\text{DIST}}$ is the fitted distribution's L-kurtosis, $B_4$ is t
 
 `RegionalGrowthCurve` fits the chosen distribution to the regional L-moments with $l_1 = 1$, so its quantile function is the growth curve $q(F)$ with mean 1. The quantile of site $i$ is $\hat{Q}_i(F) = l_1^{(i)} \hat{q}(F)$ [[2]](#2) (section 6.2). The supported families are GLO, GEV, GNO, PE3, GPA and the kappa (which also uses $t_4^R$).
 
+## Accuracy of the Growth Curve
+
+`RegionalGrowthCurveAccuracy` simulates many regions with the record lengths of the observed one, applies the regional algorithm to each, and compares the estimated growth curve with the parent it was drawn from [[2]](#2) (section 6.4). With $R = \hat{q}(F) / q(F)$ and $R_L$, $R_U$ its $(1 - \text{level})/2$ and $(1 + \text{level})/2$ quantiles:
+
+```math
+B(F) = \overline{R} - 1, \quad
+\text{RMSE}(F) = \left\{ \overline{(R - 1)^2} \right\}^{1/2}, \quad
+\frac{\hat{q}(F)}{R_U} \le q(F) \le \frac{\hat{q}(F)}{R_L}
+```
+
+```cs
+using Numerics.Distributions;
+using Numerics.Distributions.Regional;
+
+var fitted = new RegionalGrowthCurve(UnivariateDistributionType.GeneralizedExtremeValue, 0.3, 0.25);
+int[] lengths = { 20, 35, 50 };
+double[] f = { 0.9, 0.99 };
+double[,] correlation = { { 1.0, 0.6, 0.4 }, { 0.6, 1.0, 0.5 }, { 0.4, 0.5, 1.0 } };
+
+var accuracy = new RegionalGrowthCurveAccuracy(fitted.GetDistribution(), UnivariateDistributionType.GeneralizedExtremeValue,
+    lengths, f, correlation);                          // 1,000 regions, 90% bounds, seed 12345
+for (int k = 0; k < f.Length; k++)
+    Console.WriteLine($"q({f[k]}) = {accuracy.GrowthFactors[k]:F3}, RMSE = {accuracy.RelativeRMSE[k]:P1}, " +
+        $"bounds = [{accuracy.LowerBounds[k]:F3}, {accuracy.UpperBounds[k]:F3}]");
+```
+
+Points to know:
+
+- **Correlation.** Without a matrix the sites are independent. With one, each year is a draw of a Gaussian copula, or of a t copula when `degreesOfFreedom` is given, whose sites are more often extreme in the same year. Correlation widens the bounds. The matrix must be positive definite.
+- **Years.** Record lengths are counted from a common first year. When sites have other or missing years, pass a `bool[,]` of the years each site has; only shared years are correlated.
+- **Parent.** Any distribution with a positive mean can be the parent, such as the kappa of `RegionalHomogeneityTest.KappaParameters`. The bias then includes that of choosing another distribution.
+- **Failures.** A simulated region that cannot be fitted is left out and counted in `FailedRealizations`.
+- **Site quantiles.** `SimulatedSiteMeans()` and `SimulatedParameters()` return one row per fitted region, for the accuracy of $l_1^{(i)} \hat{q}(F)$.
+
+The bias, RMSE and bounds agree with `lmomRFA::regsimq` within Monte Carlo error, for independent and correlated sites.
+
 ## Example: North Cascades
 
 The 19-site North Cascades annual precipitation region of Hosking's LMOMENTS package (CASCADES.DAT, also lmomRFA's `Cascades`) reproduces the published CASCADES.OUT:
@@ -101,10 +138,9 @@ The fixed values (D, regional means, kappa parameters, observed V, growth factor
 
 ## Limitations
 
-- The simulated sites are independent. Intersite correlation narrows the spread of the observed L-CVs, so a correlated region reads more homogeneous than it is (H below its independent-site value) [[2]](#2) (section 4.3).
+- The simulated sites of `RegionalHomogeneityTest` are independent. Intersite correlation narrows the spread of the observed L-CVs, so a correlated region reads more homogeneous than it is (H below its independent-site value) [[2]](#2) (section 4.3).
 - A simulated site with a zero or negative sample mean (a parent with a large L-CV and short records) has an infinite or negative L-CV and corrupts H, as in `REGTST`; `NonpositiveMeanSimulations` counts the simulated regions affected. A zero spread of the simulated statistics ($\sigma_V$ or $\sigma_4$ equal to 0) gives an infinite or NaN H or Z without an error.
 - The Wakeby distribution is not available, so the Wakeby growth curve of CASCADES.OUT is not reproduced.
-- The regional quantile-accuracy simulation (section 6.4) is not included.
 
 ## References
 

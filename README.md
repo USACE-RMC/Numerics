@@ -33,7 +33,7 @@ pip install pynumerics
 
 ## What's New in 2.3.0
 
-- Hosking-Wallis regional frequency analysis: discordancy, heterogeneity and goodness-of-fit measures, and regional growth curves.
+- Hosking-Wallis regional frequency analysis: discordancy, heterogeneity and goodness-of-fit measures, and regional growth curves with their simulated accuracy.
 - Machine learning: Gaussian process regression, kriging, elastic net regression, and principal component analysis.
 - Optimization: L-BFGS-B, CMA-ES, dynamically dimensioned search, Pareto fronts, dynamic programming, and knapsack solvers.
 - Numerical methods: a QL eigensolver, an opt-in QUADPACK QAGS integrator, multi-source shortest paths, column statistics, and compensated sums.

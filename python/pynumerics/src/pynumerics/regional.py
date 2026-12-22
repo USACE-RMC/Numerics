@@ -6,10 +6,12 @@ or from precomputed L-moments, with the record-length weighted regional average 
 simulations of a homogeneous kappa region and gives the heterogeneity measures ``H1``, ``H2`` and ``H3`` (section
 4.3.3) and the goodness-of-fit measures ``Z`` of GLO, GEV, GNO, PE3 and GPA (section 5.2.3), as Hosking's ``REGTST``
 and R's ``lmomRFA::regtst`` do. :class:`RegionalGrowthCurve` fits a distribution to the regional L-moments with mean 1
-and gives growth factors and site quantiles (index flood times growth factor).
+and gives growth factors and site quantiles (index flood times growth factor). :class:`RegionalGrowthCurveAccuracy`
+simulates regions to give the bias, the RMSE and the error bounds of the growth factors (section 6.4), as R's
+``lmomRFA::regsimq`` does.
 
 The simulations are seeded per simulated region from the master seed, so a seed gives the same results whatever the
-number of threads. The sites are simulated as independent.
+number of threads. The homogeneity test simulates independent sites; the accuracy simulation can correlate them.
 
 Distributions are named by their ``UnivariateDistributionType`` member (``"GeneralizedExtremeValue"``) or by
 Hosking's abbreviation (``"GEV"``), case-insensitively.
@@ -24,7 +26,7 @@ import numpy as np
 from pynumerics._util import _nd, namespace, net_enum
 from pynumerics.distributions import UnivariateDistribution, wrap
 from pynumerics.errors import translate_public
-from pynumerics.marshal import to_net_doubles, to_net_ints, to_numpy_doubles, to_numpy_matrix
+from pynumerics.marshal import to_net_doubles, to_net_ints, to_net_matrix, to_numpy_doubles, to_numpy_matrix
 
 ABBREVIATIONS: dict[str, str] = {
     "GLO": "GeneralizedLogistic",
@@ -58,6 +60,18 @@ def _strings(values: Any) -> Any:
     for index, item in enumerate(items):
         array[index] = item
     return array
+
+
+def _boolean_matrix(values: np.ndarray) -> Any:
+    """Copy a two-dimensional boolean array into a new ``System.Boolean[,]``."""
+    import System  # noqa: PLC0415 - the runtime is running
+
+    if values.ndim != 2:
+        raise ValueError(f"boolean records must be a (sites, years) array; got {values.ndim} dimensions.")
+    matrix = System.Array.CreateInstance(System.Boolean, *values.shape)
+    for site, year in np.argwhere(values).tolist():
+        matrix[site, year] = True
+    return matrix
 
 
 class RegionalData:
@@ -517,6 +531,157 @@ class RegionalGrowthCurve:
         return to_numpy_doubles(self._net.SiteQuantiles(float(index_flood), p))
 
 
-__all__ = ["ABBREVIATIONS", "RegionalData", "RegionalGrowthCurve", "RegionalHomogeneityTest"]
+class RegionalGrowthCurveAccuracy:
+    """The accuracy of a regional growth curve by simulation of regions (``RegionalGrowthCurveAccuracy``).
+
+    Every simulated region is drawn from ``parent`` at the sites' own years, and the chosen distribution is fitted to
+    its regional L-moments (Hosking and Wallis, 1997, section 6.4). A growth factor of the parent that is not positive
+    has no relative accuracy, and gives NaN.
+
+    Parameters
+    ----------
+    parent : UnivariateDistribution
+        The distribution every site is drawn from, up to its site mean, such as
+        ``RegionalGrowthCurve.get_distribution()``.
+    distribution : str
+        The distribution fitted to each region: ``"GLO"``, ``"GEV"``, ``"GNO"``, ``"PE3"``, ``"GPA"`` or ``"KAP"``, or
+        the type name.
+    records : array_like
+        The record length of each site, or a boolean ``(sites, years)`` array that marks the years each site has. At
+        least 4 years per site.
+    probabilities : array_like
+        Non-exceedance probabilities, strictly between 0 and 1.
+    correlation : array_like, optional
+        The positive definite correlation matrix of the copula between sites. Default: independent sites.
+    degrees_of_freedom : float, optional
+        The degrees of freedom of a t copula, at least 1. Default ``inf``: the Gaussian copula.
+    site_means : array_like, optional
+        The mean of each site; it scales ``simulated_site_means`` only. Default 1.
+    level : float, optional
+        The level of the error bounds, between 0 and 1.
+    realizations : int, optional
+        The number of simulated regions, at least 2.
+    seed : int, optional
+        The master seed; each realization takes its own seed drawn from it.
+    max_degree_of_parallelism : int, optional
+        The largest number of simulations run at once; -1 lets the scheduler choose. The results do not depend on it.
+
+    Raises
+    ------
+    ValueError
+        If an argument is invalid.
+    RuntimeError
+        If fewer than two simulated regions could be fitted.
+    """
+
+    def __init__(self, parent: UnivariateDistribution, distribution: str, records: Any, probabilities: Any,
+                 correlation: Any = None, degrees_of_freedom: float = float("inf"), site_means: Any = None,
+                 level: float = 0.9, realizations: int = 1000, seed: int = 12345,
+                 max_degree_of_parallelism: int = -1) -> None:
+        years = np.asarray(records)
+        self._net = _regional().RegionalGrowthCurveAccuracy(
+            parent.net, _type(distribution), _boolean_matrix(years) if years.dtype == bool else to_net_ints(years),
+            to_net_doubles(np.asarray(probabilities, dtype=np.float64).ravel()),
+            None if correlation is None else to_net_matrix(correlation), float(degrees_of_freedom),
+            None if site_means is None else to_net_doubles(site_means), float(level), int(realizations), int(seed),
+            int(max_degree_of_parallelism))
+
+    @property
+    def net(self) -> Any:
+        """The wrapped .NET ``RegionalGrowthCurveAccuracy``."""
+        return self._net
+
+    @property
+    def distribution_type(self) -> str:
+        """The type name of the distribution fitted to each simulated region (``DistributionType``)."""
+        return str(self._net.DistributionType)
+
+    @property
+    def realizations(self) -> int:
+        """The number of simulated regions, including the failed ones (``Realizations``)."""
+        return int(self._net.Realizations)
+
+    @property
+    def failed_realizations(self) -> int:
+        """The number of simulated regions the distribution could not be fitted to (``FailedRealizations``)."""
+        return int(self._net.FailedRealizations)
+
+    @property
+    def seed(self) -> int:
+        """The master seed (``Seed``)."""
+        return int(self._net.Seed)
+
+    @property
+    def level(self) -> float:
+        """The level of the error bounds (``Level``)."""
+        return float(self._net.Level)
+
+    @property
+    def degrees_of_freedom(self) -> float:
+        """The degrees of freedom of the t copula, ``inf`` without one (``DegreesOfFreedom``)."""
+        return float(self._net.DegreesOfFreedom)
+
+    @property
+    def probabilities(self) -> np.ndarray:
+        """The non-exceedance probabilities (``Probabilities``)."""
+        return to_numpy_doubles(self._net.Probabilities)
+
+    @property
+    def growth_factors(self) -> np.ndarray:
+        """The growth factors of the parent (``GrowthFactors``)."""
+        return to_numpy_doubles(self._net.GrowthFactors)
+
+    @property
+    def relative_bias(self) -> np.ndarray:
+        """The relative bias of the estimated growth factors (``RelativeBias``)."""
+        return to_numpy_doubles(self._net.RelativeBias)
+
+    @property
+    def relative_rmse(self) -> np.ndarray:
+        """The relative RMSE of the estimated growth factors (``RelativeRMSE``)."""
+        return to_numpy_doubles(self._net.RelativeRMSE)
+
+    @property
+    def lower_ratios(self) -> np.ndarray:
+        """The lower quantile of the estimated over the true growth factor (``LowerRatios``)."""
+        return to_numpy_doubles(self._net.LowerRatios)
+
+    @property
+    def upper_ratios(self) -> np.ndarray:
+        """The upper quantile of the estimated over the true growth factor (``UpperRatios``)."""
+        return to_numpy_doubles(self._net.UpperRatios)
+
+    @property
+    def lower_bounds(self) -> np.ndarray:
+        """The lower error bounds of the growth factors (``LowerBounds``)."""
+        return to_numpy_doubles(self._net.LowerBounds)
+
+    @property
+    def upper_bounds(self) -> np.ndarray:
+        """The upper error bounds of the growth factors (``UpperBounds``)."""
+        return to_numpy_doubles(self._net.UpperBounds)
+
+    def simulated_site_means(self) -> np.ndarray:
+        """Return the sample means of the simulated sites (``SimulatedSiteMeans``).
+
+        Returns
+        -------
+        numpy.ndarray
+            A ``(fitted realizations, sites)`` array, in simulation order.
+        """
+        return to_numpy_matrix(self._net.SimulatedSiteMeans())
+
+    def simulated_parameters(self) -> np.ndarray:
+        """Return the growth curve parameters fitted to each simulated region (``SimulatedParameters``).
+
+        Returns
+        -------
+        numpy.ndarray
+            A ``(fitted realizations, parameters)`` array, whose rows match ``simulated_site_means``.
+        """
+        return to_numpy_matrix(self._net.SimulatedParameters())
+
+
+__all__ = ["ABBREVIATIONS", "RegionalData", "RegionalGrowthCurve", "RegionalGrowthCurveAccuracy", "RegionalHomogeneityTest"]
 
 translate_public(globals())
