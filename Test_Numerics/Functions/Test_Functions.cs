@@ -409,5 +409,29 @@ namespace Functions
                 return curve.GetValue(evaluated);
             }
         }
+
+        /// <summary>
+        /// A power function with a positive exponent is exactly zero at its location and below it, and its inverse form is
+        /// exactly the location at zero and below it, for any location and with or without a confidence level. With a
+        /// negative exponent the curve is unbounded there and keeps its large finite value.
+        /// </summary>
+        [TestMethod]
+        [DataRow(0d, 0.1d)]
+        [DataRow(0d, 1.5d)]
+        [DataRow(0.5d, 0.1d)]
+        [DataRow(100d, 0.1d)]
+        public void Test_PowerFunction_IsZeroAtItsLocation(double xi, double beta)
+        {
+            foreach (double level in new[] { -1d, 0.9d })
+            {
+                var forward = new PowerFunction(2d, beta, xi, 0.2d) { ConfidenceLevel = level };
+                Assert.AreEqual(0d, forward.Function(xi), 0d);
+                Assert.AreEqual(0d, forward.Function(xi - 1d), 0d);
+                var inverse = new PowerFunction(2d, 10d, xi, 0.2d) { IsInverse = true, ConfidenceLevel = level };
+                Assert.AreEqual(xi, inverse.Function(0d), 0d);
+                Assert.AreEqual(xi, inverse.Function(-1d), 0d);
+            }
+            Assert.IsGreaterThan(1E15, new PowerFunction(1d, -1d, 0d).Function(0d));
+        }
     }
 }

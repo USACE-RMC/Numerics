@@ -181,6 +181,10 @@ namespace Numerics.Functions
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// At and below the lower limit of the input, a curve with a positive exponent returns its limit: zero, or ξ in
+        /// the inverse form. With a negative exponent the curve is unbounded there, and the input is moved just inside.
+        /// </remarks>
         public double Function(double x)
         {
             // Validate parameters
@@ -188,6 +192,8 @@ namespace Numerics.Functions
                 ValidateParameters(new[] { Alpha, Beta,  Xi, Sigma }, true);
 
             // Check support
+            if (x <= Minimum && Alpha > 0d && Beta > 0d)
+                return IsInverse ? Xi : 0d;
             if (x <= Minimum)
                 x = Minimum + Tools.DoubleMachineEpsilon;
             else if (x >= Maximum)
