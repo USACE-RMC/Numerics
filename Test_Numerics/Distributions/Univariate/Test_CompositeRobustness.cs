@@ -276,5 +276,28 @@ namespace Distributions.Univariate
                 }
             }
         }
+
+        /// <summary>
+        /// A zero-inflated mixture over tables that stop below a probability of one returns its upper end for the
+        /// probabilities the tables never reach, and its quantiles do not fall as the probability rises.
+        /// </summary>
+        [TestMethod]
+        public void ZeroInflatedMixture_AboveTheTables_ReturnsTheUpperEnd()
+        {
+            var p = new[] { .05, .3, .6, .9, .99 };
+            var tables = new Mixture(new[] { .4, .4 }, new UnivariateDistributionBase[] {
+                new EmpiricalDistribution(new[] { 1d, 2, 4, 8, 16 }, p), new EmpiricalDistribution(new[] { 1.5, 3, 6, 12, 24 }, p) })
+                { IsZeroInflated = true, ZeroWeight = .2 };
+
+            double previous = 0;
+            foreach (double probability in new[] { .5, .9, .99, .995, .999, .9999, 1 - 1E-9, 1 - 1E-16, 1d })
+            {
+                double quantile = tables.InverseCDF(probability);
+                Assert.IsGreaterThanOrEqualTo(previous, quantile, $"probability {probability}");
+                previous = quantile;
+            }
+            Assert.AreEqual(24d, tables.InverseCDF(.999), 0d);
+            Assert.AreEqual(24d, tables.InverseCDF(1d), 0d);
+        }
     }
 }

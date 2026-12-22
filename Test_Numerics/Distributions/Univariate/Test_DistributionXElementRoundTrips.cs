@@ -474,5 +474,30 @@ namespace Distributions.Univariate
             }
             Assert.AreEqual(element.ToString(SaveOptions.DisableFormatting), restored.ToXElement().ToString(SaveOptions.DisableFormatting));
         }
+
+        /// <summary>
+        /// A zero-inflated mixture with a component that is saved in full keeps its stored weights bit for bit, and stays
+        /// invalid when they do not sum to the mass left by the zero weight.
+        /// </summary>
+        [TestMethod]
+        public void ZeroInflatedMixture_WithNestedComponents_KeepsItsStoredWeights()
+        {
+            Mixture create(double zeroWeight, params double[] weights)
+            {
+                var mixture = new Mixture(new[] { .5, .5 }, new UnivariateDistributionBase[] { new LogNormal(1.2, .3) { Base = Math.E }, new Normal(5, 1) })
+                    { IsZeroInflated = true, ZeroWeight = zeroWeight };
+                mixture.SetParameters(new[] { weights[0], weights[1], 1.2, .3, 5, 1 });
+                return mixture;
+            }
+
+            foreach (var mixture in new[] { create(.2, 0.35000000000000003, 0.45), create(.1, .3, .3) })
+            {
+                var restored = (Mixture)UnivariateDistributionFactory.CreateDistribution(mixture.ToXElement());
+                CollectionAssert.AreEqual(mixture.Weights, restored.Weights);
+                Assert.AreEqual(mixture.ZeroWeight, restored.ZeroWeight, 0d);
+                Assert.AreEqual(mixture.ParametersValid, restored.ParametersValid);
+            }
+            Assert.IsFalse(create(.1, .3, .3).ParametersValid);
+        }
     }
 }

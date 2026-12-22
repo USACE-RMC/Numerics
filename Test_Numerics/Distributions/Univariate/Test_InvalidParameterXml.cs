@@ -775,5 +775,19 @@ namespace Distributions.Univariate
                 Assert.IsFalse(UnivariateDistributionFactory.CreateDistribution(composite.ToXElement()).ParametersValid, composite.DisplayName);
             }
         }
+
+        /// <summary>
+        /// A number of trials below one holds no trial, so the distribution is invalid.
+        /// </summary>
+        [TestMethod]
+        public void Binomial_FewerThanOneTrial_IsInvalid()
+        {
+            var binomial = new Binomial();
+            binomial.SetParameters(new[] { .5, .5 });
+            Assert.AreEqual(0, binomial.NumberOfTrials);
+            Assert.IsFalse(binomial.ParametersValid);
+            binomial.SetParameters(new[] { .5, 1d });
+            Assert.IsTrue(binomial.ParametersValid);
+        }
     }
 }

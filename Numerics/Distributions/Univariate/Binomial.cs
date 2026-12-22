@@ -237,7 +237,7 @@ namespace Numerics.Distributions
                     throw new ArgumentOutOfRangeException(nameof(ProbabilityOfSuccess), "Probability must be between 0 and 1.");
                 return new ArgumentOutOfRangeException(nameof(ProbabilityOfSuccess), "Probability must be between 0 and 1.");
             }
-            if (!(parameters[1] > 0.0d && parameters[1] <= int.MaxValue))
+            if (!(parameters[1] >= 1.0d && parameters[1] <= int.MaxValue))
             {
                 if (throwException)
                     throw new ArgumentOutOfRangeException(nameof(NumberOfTrials), "The number of trials (n) must be positive.");

@@ -269,6 +269,9 @@ namespace Numerics.Distributions
                 double next = minimum + scale;
                 upper = Math.Min(distribution.Maximum, Tools.IsFinite(next) ? next : double.MaxValue);
             }
+            // A table can stop below a probability of one. The quantiles it never reaches are its upper end.
+            if (upper > minimum && upper == distribution.Maximum && distribution.LogCCDF(upper) > target)
+                return Math.Max(upper, distribution.InverseCDF(-Tools.Expm1(target)));
             if (!(upper > minimum) || distribution.LogCCDF(upper) > target)
                 throw new InvalidOperationException("The positive-conditional quantile could not be bracketed.");
             // Solve in a unit interval so the existing tolerance does not erase a tiny physical scale.
@@ -1686,6 +1689,12 @@ namespace Numerics.Distributions
                         parameters.Add(parm);
                     }
                     mixture.SetParameters(parameters);
+                }
+                else if (componentElements != null)
+                {
+                    // Setting the zero inflation rescaled the weights; the stored ones are kept as they are.
+                    weights.CopyTo(mixture.Weights);
+                    mixture.RefreshConfigurationState();
                 }
 
                 return mixture;
