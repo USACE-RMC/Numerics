@@ -1385,7 +1385,9 @@ system.CorrelationMatrix = new double[,] {
 system.MinimumOfRandomVariables = false;
 ```
 
-Correlated dependency is evaluated with the product-of-conditional-marginals (PCM) approximation of the joint probabilities. `ToXElement` preserves component settings that are not parameters, such as the logarithm base of a `LogPearsonTypeIII` or `LogNormal` component, and nests table-backed components such as `EmpiricalDistribution`, so `UnivariateDistributionFactory.CreateDistribution` restores the same system.
+Correlated dependency is evaluated with the product-of-conditional-marginals (PCM) approximation of the joint probabilities. `ToXElement` preserves component settings that are not parameters, such as the logarithm base of a `LogPearsonTypeIII` or `LogNormal` component, and nests components that a list of parameters cannot hold: tables such as `EmpiricalDistribution`, truncated distributions, mixtures and other competing risks. `UnivariateDistributionFactory.CreateDistribution` then restores the same system. `Mixture` does the same.
+
+For `CompetingRisks` and `Mixture`, `InverseCDF(0)` and `InverseCDF(1)` are never less extreme than the quantiles just inside them, and a probability above the highest one the components reach returns the upper end. `ParametersValid` is false when any component is invalid, including a table.
 
 ## Random Number Generation
 

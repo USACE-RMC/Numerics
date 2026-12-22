@@ -31,6 +31,8 @@ c(u, v) = \frac{1}{\sqrt{1-\rho^2}} \exp\left(-\frac{\rho^2 s^2 + \rho^2 t^2 - 2
 
 where $s = \Phi^{-1}(u)$ and $t = \Phi^{-1}(v)$ are the standard normal quantiles, and $\rho \in [-1, 1]$ is the correlation parameter.
 
+At $\rho = 1$ all probability lies on $v = u$, and at $\rho = -1$ on $v = 1 - u$. The Normal and Student's t copulas then return the limits: a density of infinity on that line and 0 elsewhere, and a conditional probability that steps from 0 to 1 at the line.
+
 The Normal copula has **no tail dependence** ($\lambda_L = \lambda_U = 0$), meaning that extreme events in one variable do not increase the probability of extreme events in the other beyond what the overall correlation implies. This makes it unsuitable for modeling joint extremes.
 
 The relationship between Kendall's tau and the copula parameter is:

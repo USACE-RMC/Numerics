@@ -83,6 +83,8 @@ IUnivariateFunction restored = UnivariateFunctionFactory.CreateFromXElement(elem
 UnivariateFunctionType kind = UnivariateFunctionFactory.GetFunctionType(restored); // SegmentedPower
 ```
 
+A `PowerFunction` with positive α and β is exactly zero at its location ξ, and its inverse form returns ξ at zero.
+
 `ConfidenceLevel` is runtime sampling state and never serializes; `PowerFunction.Minimum`
 derives from ξ (it is zero in the inverse form, where ξ belongs to the output) and never serializes. The serialization surface lives on the concrete classes
 (not the interface) so external `IUnivariateFunction` implementations remain source-compatible.
