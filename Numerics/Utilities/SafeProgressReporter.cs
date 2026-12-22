@@ -257,17 +257,23 @@ namespace Numerics.Utilities
         /// <summary>
         /// Indicate that the task has started.
         /// </summary>
+        /// <remarks><see cref="TaskStarted"/> is posted to the synchronization context the reporter was created on, or raised on
+        /// the calling thread when there was none.</remarks>
         public void IndicateTaskStart()
         {
-            _synchronizationContext?.Post(new SendOrPostCallback(state => TaskStarted?.Invoke()), null);
+            if (_synchronizationContext is null) TaskStarted?.Invoke();
+            else _synchronizationContext.Post(new SendOrPostCallback(state => TaskStarted?.Invoke()), null);
         }
 
         /// <summary>
         /// Indicate that the task has ended.
         /// </summary>
+        /// <remarks><see cref="TaskEnded"/> is posted to the synchronization context the reporter was created on, or raised on
+        /// the calling thread when there was none.</remarks>
         public void IndicateTaskEnded()
         {
-            _synchronizationContext?.Post(new SendOrPostCallback(state => TaskEnded?.Invoke()), null);
+            if (_synchronizationContext is null) TaskEnded?.Invoke();
+            else _synchronizationContext.Post(new SendOrPostCallback(state => TaskEnded?.Invoke()), null);
         }
 
         /// <summary>

@@ -170,5 +170,56 @@ namespace Utilities
                 return base.Wait(waitHandles, waitAll, millisecondsTimeout);
             }
         }
+
+        /// <summary>
+        /// The task events are raised, once per call and before the call returns, when the reporter was created without a
+        /// synchronization context, as on a worker thread. With a context they are posted to it.
+        /// </summary>
+        [TestMethod]
+        public void Test_TaskEvents_WithoutASynchronizationContext()
+        {
+            var previousContext = SynchronizationContext.Current;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(null);
+                var reporter = new SafeProgressReporter("Task");
+                int started = 0, ended = 0;
+                reporter.TaskStarted += () => started++;
+                reporter.TaskEnded += () => ended++;
+                reporter.IndicateTaskStart();
+                Assert.AreEqual(1, started);
+                Assert.AreEqual(0, ended);
+                reporter.IndicateTaskEnded();
+                Assert.AreEqual(1, started);
+                Assert.AreEqual(1, ended);
+
+                var context = new RecordingSynchronizationContext();
+                SynchronizationContext.SetSynchronizationContext(context);
+                var posted = new SafeProgressReporter("Task");
+                int postedStarts = 0;
+                posted.TaskStarted += () => postedStarts++;
+                posted.IndicateTaskStart();
+                Assert.AreEqual(0, postedStarts);
+                Assert.HasCount(1, context.Callbacks);
+                context.Callbacks[0](null);
+                Assert.AreEqual(1, postedStarts);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previousContext);
+            }
+        }
+
+        /// <summary>
+        /// Keeps posted callbacks instead of running them.
+        /// </summary>
+        private sealed class RecordingSynchronizationContext : SynchronizationContext
+        {
+            /// <summary>The posted callbacks, in order.</summary>
+            public System.Collections.Generic.List<SendOrPostCallback> Callbacks { get; } = new();
+
+            /// <inheritdoc/>
+            public override void Post(SendOrPostCallback d, object state) => Callbacks.Add(d);
+        }
     }
 }
