@@ -830,7 +830,7 @@ namespace Numerics.Distributions
                 union = DistributionNumerics.LogSum(union, precedingSurvival + components[i].LogCDF(x));
                 precedingSurvival += components[i].LogCCDF(x);
             }
-            return union;
+            return Math.Min(0, union);
         }
 
         /// <inheritdoc/>
@@ -851,7 +851,7 @@ namespace Numerics.Distributions
                 union = DistributionNumerics.LogSum(union, precedingCDF + components[i].LogCCDF(x));
                 precedingCDF += components[i].LogCDF(x);
             }
-            return union;
+            return Math.Min(0, union);
         }
 
         /// <inheritdoc/>

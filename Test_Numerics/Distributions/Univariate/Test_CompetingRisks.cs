@@ -575,6 +575,57 @@ namespace Distributions.Univariate
             Assert.Throws<ArgumentException>(() => CompetingRisks.FromXElement(malformed));
         }
 
+        /// <summary>
+        /// The empirical table of independent competing risks over mixtures is built for every parameter set.
+        /// </summary>
+        [TestMethod]
+        public void Test_CreateEmpiricalCDF_IndependentMixtureComponents()
+        {
+            var random = new MersenneTwister(12345);
+            for (int i = 0; i < 100; i++)
+            {
+                UnivariateDistributionBase component() => new Mixture(new[] { 0.4d, 0.6d }, new UnivariateDistributionBase[]
+                {
+                    new Normal(80d + 40d * random.NextDouble(), 5d + 20d * random.NextDouble()),
+                    new Normal(100d + 60d * random.NextDouble(), 5d + 20d * random.NextDouble())
+                });
+                var risks = new CompetingRisks(new[] { component(), component() });
+                risks.CreateEmpiricalCDF();
+                double median = risks.InverseCDF(0.5d);
+                Assert.AreEqual(0.5d, risks.CDF(median), 0.02d, $"set {i}");
+            }
+        }
+
+        /// <summary>
+        /// The CDF and the survival function of independent competing risks never exceed one, for components whose own
+        /// probabilities end at one and for mixtures, and the empirical table is built from them without a failure.
+        /// </summary>
+        [TestMethod]
+        public void Test_Independent_ProbabilitiesNeverExceedOne()
+        {
+            var random = new MersenneTwister(12345);
+            foreach (bool minimum in new[] { true, false })
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    UnivariateDistributionBase component() => new Mixture(new[] { 0.4d, 0.6d }, new UnivariateDistributionBase[]
+                    {
+                        new Normal(80d + 40d * random.NextDouble(), 5d + 20d * random.NextDouble()),
+                        new Normal(100d + 60d * random.NextDouble(), 5d + 20d * random.NextDouble())
+                    });
+                    var risks = new CompetingRisks(new[] { component(), component(), component() }) { MinimumOfRandomVariables = minimum };
+                    for (double x = 0d; x <= 400d; x += 5d)
+                    {
+                        Assert.IsLessThanOrEqualTo(1d, risks.CDF(x), $"set {i}, minimum {minimum}, x = {x}");
+                        Assert.IsLessThanOrEqualTo(1d, risks.CCDF(x), $"set {i}, minimum {minimum}, x = {x}");
+                        Assert.IsLessThanOrEqualTo(0d, risks.LogCDF(x), $"set {i}, minimum {minimum}, x = {x}");
+                        Assert.IsLessThanOrEqualTo(0d, risks.LogCCDF(x), $"set {i}, minimum {minimum}, x = {x}");
+                    }
+                    risks.CreateEmpiricalCDF();
+                }
+            }
+        }
+
         #endregion
 
         #region Helper Methods
