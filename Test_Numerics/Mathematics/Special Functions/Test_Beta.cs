@@ -551,6 +551,57 @@ namespace Mathematics.SpecialFunctions
         }
 
         /// <summary>
+        /// A first shape below 0.1 with a second shape between 1 and 15 keeps its accuracy for x far below the spacing of
+        /// numbers near one, where 1 - x rounds to 1, and matches mpmath at 60 digits. Shapes at the borders of that region
+        /// (second shape 1 and 15, first shape 0.1) are included.
+        /// </summary>
+        [TestMethod]
+        public void Test_Incomplete_SmallFirstShapeTinyArgument_MpmathOracle()
+        {
+            var cases = new (double A, double B, double X, double Expected)[]
+            {
+                (0.01, 1.01, 1E-17, 0.67619259528656664),
+                (0.01, 2d, 1E-4, 0.92113003573862948),
+                (0.01, 2d, 1E-8, 0.84008140873052134),
+                (0.01, 2d, 1E-12, 0.76616335077946802),
+                (0.01, 2d, 1E-17, 0.68284380514590158),
+                (0.01, 2d, 1E-20, 0.63726691792499518),
+                (0.001, 1.01, 1E-200, 0.63096764075163627),
+                (0.001, 5d, 1E-50, 0.8931090110338673),
+                (2E-4, 2d, 1.503E-113, 0.94955962881345049),
+                (0.03, 2d, 1E-17, 0.31830042954889984),
+                (0.05, 14.9, 1E-10, 0.37121222135760914),
+                (0.0999, 2d, 1E-6, 0.27666432548823049),
+                (0.1, 2d, 1E-17, 0.021947885464657671),
+                (0.01, 1d, 1E-17, 0.67608297539198177),
+                (0.01, 15d, 1E-17, 0.69837278341463178),
+            };
+            foreach (var (a, b, x, expected) in cases)
+                Assert.AreEqual(expected, Beta.Incomplete(a, b, x), 2E-14 * expected, $"a = {a}, b = {b}, x = {x}");
+        }
+
+        /// <summary>
+        /// The inverse for a first shape below 0.1 and a second shape between 1 and 15 matches mpmath at 60 digits for roots
+        /// far below the spacing of numbers near one. A relative error e of the probability moves the root by e / a, so the
+        /// tolerance is that conditioning times 1E-13.
+        /// </summary>
+        [TestMethod]
+        public void Test_IncompleteInverse_SmallFirstShapeTinyRoot_MpmathOracle()
+        {
+            var cases = new (double A, double B, double P, double Expected)[]
+            {
+                (0.01, 2d, 0.5, 2.9165072162830714E-31),
+                (0.01, 2d, 0.7, 1.1958222316234209E-16),
+                (2E-4, 2d, 0.95, 1.5267762162444299E-112),
+                (0.001, 2d, 0.95, 1.9477257662454688E-23),
+                (0.001, 2d, 0.5, 3.4350009119880036E-302),
+                (0.001, 10d, 0.9, 1.0333282921199397E-47),
+            };
+            foreach (var (a, b, p, expected) in cases)
+                Assert.AreEqual(expected, Beta.IncompleteInverse(a, b, p), 1E-13 / a * expected, $"a = {a}, b = {b}, p = {p}");
+        }
+
+        /// <summary>
         /// A large shape above 2^996, where the double-double residual of ν ln x needs scaling, gives finite values:
         /// Ix(1E305, 1/2) underflows to +0 for x ≤ 1 - 1E-9, and Ix(1/2, 1E305) at x = 1E-305 is erf(1) = 0.84270079294971487
         /// (the limit P(1/2, b x)).

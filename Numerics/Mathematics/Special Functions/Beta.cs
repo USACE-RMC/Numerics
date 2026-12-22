@@ -374,7 +374,7 @@ namespace Numerics.Mathematics.SpecialFunctions
                 if (a >= b)
                 {
                     double logX = Math.Log(x);
-                    if (logX >= AsymptoticMinimumLogVariable) return ShiftedAsymptoticIncomplete(a, b, x, logX);
+                    if (logX >= AsymptoticMinimumLogVariable) return ShiftedAsymptoticIncomplete(a, b, x, logX, Tools.Log1p(-x));
                 }
                 else
                 {
@@ -382,7 +382,7 @@ namespace Numerics.Mathematics.SpecialFunctions
                     double logComplement = Tools.Log1p(-x);
                     if (logComplement >= AsymptoticMinimumLogVariable)
                     {
-                        double complement = ShiftedAsymptoticIncomplete(b, a, 1.0 - x, logComplement);
+                        double complement = ShiftedAsymptoticIncomplete(b, a, 1.0 - x, logComplement, Math.Log(x));
                         if (complement <= 0.5) return 1.0 - complement;
                     }
                 }
@@ -502,6 +502,7 @@ namespace Numerics.Mathematics.SpecialFunctions
         /// <param name="b">The small shape, in (0, 1].</param>
         /// <param name="x">The variable, at least 0.7.</param>
         /// <param name="logX">ln x.</param>
+        /// <param name="logComplement">ln(1 - x), which <paramref name="x"/> cannot give when it rounds to 1.</param>
         /// <returns>Ix(a, b).</returns>
         /// <remarks>
         /// This is routine BUP of algorithm 708: with n the smallest integer such that a + n ≥ 15,
@@ -509,11 +510,11 @@ namespace Numerics.Mathematics.SpecialFunctions
         /// tᵢ₊₁ = tᵢ x (a + b + i) / (a + i + 1). Every term is positive, so nothing cancels, and Ix(a + n, b) comes from
         /// <see cref="AsymptoticIncomplete"/>. For a ≥ 15 the expansion is used directly.
         /// </remarks>
-        private static double ShiftedAsymptoticIncomplete(double a, double b, double x, double logX)
+        private static double ShiftedAsymptoticIncomplete(double a, double b, double x, double logX, double logComplement)
         {
             if (a >= AsymptoticMinimumShape) return AsymptoticIncomplete(a, b, logX, 0.0, false);
             int n = (int)Math.Ceiling(AsymptoticMinimumShape - a);
-            double term = Math.Exp(a * logX + b * Tools.Log1p(-x) - Math.Log(a) - LogFunction(a, b));
+            double term = Math.Exp(a * logX + b * logComplement - Math.Log(a) - LogFunction(a, b));
             double sum = 0.0;
             for (int i = 0; i < n; i++)
             {
