@@ -72,6 +72,15 @@ namespace Numerics.Mathematics.SpecialFunctions
         private const double GammaMax = 171.62437695630271d;
 
         /// <summary>
+        /// The largest shape for which the shape times the logarithm of a variable of at least <see cref="SmallVariable"/>
+        /// is below <see cref="LogMax"/>: 10 · 69.1 = 691.
+        /// </summary>
+        private const double SmallShape = 10d;
+
+        /// <summary>The smallest variable for which <see cref="SmallShape"/> holds.</summary>
+        private const double SmallVariable = 1E-30;
+
+        /// <summary>
         /// The Beta function
         /// </summary>
         /// <remarks>
@@ -312,6 +321,20 @@ namespace Numerics.Mathematics.SpecialFunctions
         /// <exception cref="ArgumentOutOfRangeException">Thrown when a &lt;= 0, b &lt;= 0, or x is outside [0, 1].</exception>
         public static double Incomplete(double a, double b, double x)
         {
+            return Incomplete(a, b, x, null);
+        }
+
+        /// <summary>
+        /// Evaluates <see cref="Incomplete(double, double, double)"/> with the factors of its shapes when they are known.
+        /// </summary>
+        /// <param name="a">The first shape parameter, a &gt; 0.</param>
+        /// <param name="b">The second shape parameter, b &gt; 0.</param>
+        /// <param name="x">The value to be evaluated, in [0, 1].</param>
+        /// <param name="factors">The factors of the shapes a and b, in either order, or null.</param>
+        /// <returns>The regularized incomplete beta function Ix(a, b), the same number with and without the factors.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a &lt;= 0, b &lt;= 0, or x is outside [0, 1].</exception>
+        private static double Incomplete(double a, double b, double x, BetaShapeFactors? factors)
+        {
             double aa, bb, t, xx, xc, w, y;
             bool flag;
 
@@ -368,7 +391,7 @@ namespace Numerics.Mathematics.SpecialFunctions
             flag = false;
             if (b * x <= 1.0 && x <= 0.95)
             {
-                t = PowerSeries(a, b, x);
+                t = PowerSeries(a, b, x, factors);
                 return t;
             }
 
@@ -391,7 +414,7 @@ namespace Numerics.Mathematics.SpecialFunctions
 
             if (flag && bb * xx <= 1.0 && xx <= 0.95)
             {
-                t = PowerSeries(aa, bb, xx);
+                t = PowerSeries(aa, bb, xx, factors);
                 if (t <= Tools.DoubleMachineEpsilon)
                 {
                     t = 1.0 - Tools.DoubleMachineEpsilon;
@@ -414,15 +437,22 @@ namespace Numerics.Mathematics.SpecialFunctions
                 w = Incbd(aa, bb, xx) / xc;
             }
 
-            y = aa * Math.Log(xx);
-            t = bb * Math.Log(xc);
-            if (aa + bb < GammaMax && Math.Abs(y) < LogMax && Math.Abs(t) < LogMax)
+            // Neither logarithm times its shape can reach LogMax here, so the logarithms are not needed.
+            t = 0.0;
+            bool inRange = aa <= SmallShape && bb <= SmallShape && xx >= SmallVariable && xc >= SmallVariable;
+            if (!inRange)
+            {
+                y = aa * Math.Log(xx);
+                t = bb * Math.Log(xc);
+                inRange = aa + bb < GammaMax && Math.Abs(y) < LogMax && Math.Abs(t) < LogMax;
+            }
+            if (inRange)
             {
                 t = Math.Pow(xc, bb);
                 t *= Math.Pow(xx, aa);
                 t /= aa;
                 t *= w;
-                t *= Gamma.Function(aa + bb) / (Gamma.Function(aa) * Gamma.Function(bb));
+                t *= factors?.GammaRatio(aa, bb) ?? BetaShapeFactors.ComputeGammaRatio(aa, bb);
                 if (flag)
                 {
                     if (t <= Tools.DoubleMachineEpsilon)
@@ -858,6 +888,20 @@ namespace Numerics.Mathematics.SpecialFunctions
         /// <exception cref="ArithmeticException">The search underflows and the root is not below e^-708.</exception>
         public static double IncompleteInverse(double aa, double bb, double yy0)
         {
+            return IncompleteInverse(aa, bb, yy0, null);
+        }
+
+        /// <summary>
+        /// Evaluates <see cref="IncompleteInverse(double, double, double)"/> with the factors of its shapes when they are known.
+        /// </summary>
+        /// <param name="aa">The first shape, positive.</param>
+        /// <param name="bb">The second shape, positive.</param>
+        /// <param name="yy0">The target probability.</param>
+        /// <param name="factors">The factors of the two shapes, or null.</param>
+        /// <returns>The inverse of the incomplete beta integral, the same number with and without the factors.</returns>
+        /// <exception cref="ArithmeticException">The search underflows and the root is not below e^-708.</exception>
+        internal static double IncompleteInverse(double aa, double bb, double yy0, BetaShapeFactors? factors)
+        {
             const double LogMin = -745.13321910194122d;
             double a, b, y0, d, y, x, x0, x1, lgm, yp, di, dithresh, yl, yh;
             int i, dir;
@@ -878,7 +922,7 @@ namespace Numerics.Mathematics.SpecialFunctions
                 b = bb;
                 y0 = yy0;
                 x = a / (a + b);
-                y = Incomplete(a, b, x);
+                y = Incomplete(a, b, x, factors);
                 goto ihalve;
             }
             else
@@ -914,7 +958,7 @@ namespace Numerics.Mathematics.SpecialFunctions
             }
 
             x = a / (a + b * Math.Exp(y));
-            y = Incomplete(a, b, x);
+            y = Incomplete(a, b, x, factors);
             yp = (y - y0) / y0;
             if (Math.Abs(yp) < 0.01d)
             {
@@ -936,7 +980,7 @@ namespace Numerics.Mathematics.SpecialFunctions
                     x = x0 + di * (x1 - x0);
                     if (x == 1.0)
                         x = 1.0 - Tools.DoubleMachineEpsilon;
-                    y = Incomplete(a, b, x);
+                    y = Incomplete(a, b, x, factors);
                     yp = (x1 - x0) / (x1 + x0);
                     if (Math.Abs(yp) < dithresh)
                     {
@@ -984,7 +1028,7 @@ namespace Numerics.Mathematics.SpecialFunctions
                         }
 
                         x = 1.0 - x;
-                        y = Incomplete(a, b, x);
+                        y = Incomplete(a, b, x, factors);
                         goto ihalve;
                     }
                 }
@@ -1032,11 +1076,11 @@ namespace Numerics.Mathematics.SpecialFunctions
             }
 
             x0 = x;
-            lgm = -LogFunction(a, b);
+            lgm = -(factors?.LogBeta(a, b) ?? LogFunction(a, b));
             for (i = 0; i < 10; i++)
             {
                 if (i != 0)
-                    y = Incomplete(a, b, x0);
+                    y = Incomplete(a, b, x0, factors);
 
                 d = (a - 1.0) * Math.Log(x0) + (b - 1.0) * Math.Log(1.0 - x0) + lgm;
                 if (d < LogMin)
@@ -1175,6 +1219,19 @@ namespace Numerics.Mathematics.SpecialFunctions
         /// </returns>
         public static double PowerSeries(double a, double b, double x)
         {
+            return PowerSeries(a, b, x, null);
+        }
+
+        /// <summary>
+        /// Evaluates <see cref="PowerSeries(double, double, double)"/> with the factors of its shapes when they are known.
+        /// </summary>
+        /// <param name="a">The first shape.</param>
+        /// <param name="b">The second shape.</param>
+        /// <param name="x">The value to be evaluated.</param>
+        /// <param name="factors">The factors of the shapes a and b, in either order, or null.</param>
+        /// <returns>The power series, the same number with and without the factors.</returns>
+        private static double PowerSeries(double a, double b, double x, BetaShapeFactors? factors)
+        {
             double s, t, u, v, n, t1, z, ai;
             ai = 1.0 / a;
             u = (1.0 - b) * x;
@@ -1198,7 +1255,7 @@ namespace Numerics.Mathematics.SpecialFunctions
             u = a * Math.Log(x);
             if (a + b < GammaMax && Math.Abs(u) < LogMax)
             {
-                t = Gamma.Function(a + b) / (Gamma.Function(a) * Gamma.Function(b));
+                t = factors?.GammaRatio(a, b) ?? BetaShapeFactors.ComputeGammaRatio(a, b);
                 s = s * t * Math.Pow(x, a);
             }
             else

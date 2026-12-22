@@ -407,5 +407,32 @@ namespace Distributions.Univariate
             var b = new GeneralizedBeta(2, 3, 10, 20);
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => b.InverseCDF(double.NaN));
         }
+
+        /// <summary>
+        /// Verifies the quantiles equal those of the incomplete beta inverse bit for bit, the first one, repeated ones and
+        /// those after either shape changes, for shapes that reach both power series, the continued fractions and the
+        /// logarithmic form.
+        /// </summary>
+        [TestMethod]
+        public void Test_InverseCDF_EqualsIncompleteBetaInverseAfterShapeChanges()
+        {
+            var shapes = new[] { 0.02, 0.4, 1d, 2.5, 4.99, 12d, 90d, 400d };
+            var probabilities = new[] { 1E-12, 0.001, 0.05, 0.3, 0.5, 0.77, 0.999, 1d - 1E-9 };
+            var distribution = new GeneralizedBeta(1.5, 1.5, 0, 1);
+            foreach (double alpha in shapes)
+            {
+                distribution.Alpha = alpha;
+                foreach (double beta in shapes)
+                {
+                    distribution.Beta = beta;
+                    foreach (double p in probabilities)
+                    {
+                        double expected = Numerics.Mathematics.SpecialFunctions.Beta.IncompleteInverse(alpha, beta, p);
+                        Assert.AreEqual(BitConverter.DoubleToInt64Bits(expected),
+                            BitConverter.DoubleToInt64Bits(distribution.InverseCDF(p)), $"alpha {alpha}, beta {beta}, p {p}");
+                    }
+                }
+            }
+        }
     }
 }

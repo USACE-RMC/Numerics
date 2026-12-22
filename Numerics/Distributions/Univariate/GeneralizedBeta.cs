@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using Numerics.Mathematics.SpecialFunctions;
 
 namespace Numerics.Distributions
 {
@@ -107,6 +108,12 @@ namespace Numerics.Distributions
         private double _beta;
         private double _min = double.MinValue;
         private double _max = double.MaxValue;
+
+        /// <summary>
+        /// The shape factors of the last quantile, or null. They are replaced when the shapes differ, so a change of a shape
+        /// needs no reset.
+        /// </summary>
+        [NonSerialized] private BetaShapeFactors? _shapeFactors;
     
         /// <summary>
         /// Gets and sets the shape parameter α (alpha).
@@ -464,7 +471,10 @@ namespace Numerics.Distributions
             // Validate parameters
             if (_parametersValid == false)
                 ValidateParameters(Alpha, Beta, Min, Max, true);
-            double z = Mathematics.SpecialFunctions.Beta.IncompleteInverse(Alpha, Beta, probability);
+            BetaShapeFactors? factors = _shapeFactors;
+            if (factors == null || factors.A != Alpha || factors.B != Beta)
+                _shapeFactors = factors = new BetaShapeFactors(Alpha, Beta);
+            double z = Mathematics.SpecialFunctions.Beta.IncompleteInverse(Alpha, Beta, probability, factors);
             return z * (Max - Min) + Min;
         }
 
