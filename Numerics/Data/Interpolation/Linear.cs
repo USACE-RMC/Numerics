@@ -166,12 +166,21 @@ namespace Numerics.Data
                 (SortOrder == SortOrder.Descending && x >= xs[0])) return ys[0];
             if ((SortOrder == SortOrder.Ascending && x >= xs[Count - 1]) ||
                 (SortOrder == SortOrder.Descending && x <= xs[Count - 1])) return ys[Count - 1];
-            if ((uint)index >= (uint)(Count - 1))
-                throw new ArgumentOutOfRangeException(nameof(index), "The index is not an interval of the table.");
+            if (index < 0 || index >= xs.Length - 1 || index >= ys.Length - 1) ThrowIndexOutOfRange();
             double x1 = xs[index], x2 = xs[index + 1], y1 = ys[index], y2 = ys[index + 1];
             double y = (x2 - x1) == 0 ? y1 : y1 + (x - x1) / (x2 - x1) * (y2 - y1);
             if (double.IsNaN(y)) y = OrderedPairedData.InfiniteEndpointLimit(x, x1, x2, y1, y2);
             return y;
+        }
+
+        /// <summary>
+        /// Throws the error for an index that is not an interval of the table.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Always thrown.</exception>
+        /// <remarks>Kept apart so that the check adds no throw to the interpolation itself, which is evaluated in tight loops.</remarks>
+        private static void ThrowIndexOutOfRange()
+        {
+            throw new ArgumentOutOfRangeException("index", "The index is not an interval of the table.");
         }
 
         /// <summary>
