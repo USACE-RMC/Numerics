@@ -1365,7 +1365,32 @@ namespace Numerics.Distributions
             return total;
         }
 
+        /// <summary>Finds the smallest value the inverse CDF can return.</summary>
+        /// <returns>The minimum, or the smallest component quantile at 1E-16 when it lies below a minimum at which the CDF
+        /// is not yet zero, as for a table that extrapolates.</returns>
+        private double LowestQuantile()
+        {
+            double minimum = Minimum;
+            if (IsZeroInflated || double.IsNegativeInfinity(minimum) || !(CDF(minimum) > 0)) return minimum;
+            return Math.Min(minimum, Distributions.Where((d, i) => Weights[i] > 0).Min(d => d.InverseCDF(1E-16)));
+        }
+
+        /// <summary>Finds the largest value the inverse CDF can return.</summary>
+        /// <returns>The maximum, or the largest component quantile at 1 - 1E-16 when it lies above a maximum at which the CDF
+        /// is not yet one, as for a table that extrapolates.</returns>
+        private double HighestQuantile()
+        {
+            double maximum = Maximum;
+            if (double.IsPositiveInfinity(maximum) || !(CDF(maximum) < 1)) return maximum;
+            return Math.Max(maximum, Enumerable.Range(0, Distributions.Length).Where(i => Weights[i] > 0)
+                .Max(i => IsZeroInflated ? PositiveConditionalQuantile(i, 1 - 1E-16) : Distributions[i].InverseCDF(1 - 1E-16)));
+        }
+
         /// <inheritdoc/>
+        /// <remarks>
+        /// At probabilities of zero and one the result is an end of the curve: a support bound or, where the CDF is not yet
+        /// zero or one there, the outermost component quantile at 1E-16 or 1 - 1E-16.
+        /// </remarks>
         public override double InverseCDF(double probability)
         {
             // One snapshot walk covers refresh and validation on the unchanged path: the
@@ -1378,8 +1403,8 @@ namespace Numerics.Distributions
             if (!(probability >= 0.0 && probability <= 1.0))
                 throw new ArgumentOutOfRangeException(nameof(probability), "Probability must be between 0 and 1.");
             if (!certified) ValidateEvaluation();
-            if (probability == 0.0) return _empiricalCDFCreated ? _lowestQuantile : Minimum;
-            if (probability == 1.0) return _empiricalCDFCreated ? _highestQuantile : Maximum;
+            if (probability == 0.0) return _empiricalCDFCreated ? _lowestQuantile : LowestQuantile();
+            if (probability == 1.0) return _empiricalCDFCreated ? _highestQuantile : HighestQuantile();
             if (IsZeroInflated && probability <= ZeroWeight) return 0.0;
             if (Distributions.Length == 1 && !IsZeroInflated)
             {
@@ -1471,10 +1496,8 @@ namespace Numerics.Distributions
                 pValues.Add(p);
             }
             _empiricalCDF = new EmpiricalDistribution(xValues, pValues) { XTransform = XTransform, ProbabilityTransform = ProbabilityTransform };
-            _lowestQuantile = Minimum;
-            _highestQuantile = Maximum;
-            if (minX < _lowestQuantile && CDF(_lowestQuantile) > 0) _lowestQuantile = minX;
-            if (maxX > _highestQuantile && CDF(_highestQuantile) < 1) _highestQuantile = maxX;
+            _lowestQuantile = LowestQuantile();
+            _highestQuantile = HighestQuantile();
             _empiricalCDFCreated = true;
             _momentsComputed = false;
         }

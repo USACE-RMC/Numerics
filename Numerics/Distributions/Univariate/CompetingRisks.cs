@@ -955,7 +955,33 @@ namespace Numerics.Distributions
             return indicators;
         }
 
+        /// <summary>Finds the smallest value the inverse CDF can return.</summary>
+        /// <returns>The minimum, or the smallest component quantile at 1E-16 when it lies below a minimum at which the CDF
+        /// is not yet settled, as for a table that extrapolates.</returns>
+        private double LowestQuantile()
+        {
+            double minimum = Minimum;
+            if (double.IsNegativeInfinity(minimum) || TryCertainCDF(minimum, out _)) return minimum;
+            return Math.Min(minimum, _distributions.Min(d => d.InverseCDF(1E-16)));
+        }
+
+        /// <summary>Finds the largest value the inverse CDF can return.</summary>
+        /// <returns>The maximum, or the largest component quantile at 1 - 1E-16 when it lies above a maximum at which the CDF
+        /// is not yet settled, as for a table that extrapolates.</returns>
+        private double HighestQuantile()
+        {
+            double maximum = Maximum;
+            if (double.IsPositiveInfinity(maximum) || TryCertainCDF(maximum, out _)) return maximum;
+            return Math.Max(maximum, _distributions.Max(d => d.InverseCDF(1 - 1E-16)));
+        }
+
         /// <inheritdoc/>
+        /// <remarks>
+        /// At probabilities of zero and one the result is an end of the curve: a support bound or, where the CDF is not yet
+        /// zero or one there, the outermost component quantile at 1E-16 or 1 - 1E-16. A component that holds a probability
+        /// beyond the end of its table can leave the CDF flat over an unbounded range; a quantile there is not carried
+        /// past that outermost component quantile.
+        /// </remarks>
         public override double InverseCDF(double probability)
         {
             // Validate probability
@@ -963,8 +989,8 @@ namespace Numerics.Distributions
                 throw new ArgumentOutOfRangeException("probability", "Probability must be between 0 and 1.");
             ValidateEvaluation();
             RefreshCachedConfiguration();
-            if (probability == 0.0d) return _empiricalCDFCreated ? _lowestQuantile : Minimum;
-            if (probability == 1.0d) return _empiricalCDFCreated ? _highestQuantile : Maximum;
+            if (probability == 0.0d) return _empiricalCDFCreated ? _lowestQuantile : LowestQuantile();
+            if (probability == 1.0d) return _empiricalCDFCreated ? _highestQuantile : HighestQuantile();
             // Validate parameters
             if (_parametersValid == false)
                 ValidateParameters(GetParameters, true);
@@ -1013,6 +1039,12 @@ namespace Numerics.Distributions
                     double lower = -1, upper = 1;
                     Brent.Bracket(Residual, ref lower, ref upper, out _, out _);
                     x = Argument(Brent.Solve(Residual, lower, upper, 1E-6 / Math.Max(1, scale), 100, true));
+                    // Where a component holds its end probability, the curve is flat out to infinity and any root there is as good
+                    // as another; the outermost component quantile is the end of the part that rises.
+                    if (x < minX && double.IsNegativeInfinity(min) && !TryCertainCDF(min, out _))
+                        x = Math.Max(x, components.Min(d => d.InverseCDF(1E-16)));
+                    else if (x > maxX && double.IsPositiveInfinity(max) && !TryCertainCDF(max, out _))
+                        x = Math.Min(x, components.Max(d => d.InverseCDF(1 - 1E-16)));
                 }
                 catch (Exception)
                 {
@@ -1366,10 +1398,8 @@ namespace Numerics.Distributions
                 pValues.Add(p);
             }
             _empiricalCDF = new EmpiricalDistribution(xValues, pValues) { XTransform = XTransform, ProbabilityTransform = ProbabilityTransform };
-            _lowestQuantile = Minimum;
-            _highestQuantile = Maximum;
-            if (minX < _lowestQuantile && !TryCertainCDF(_lowestQuantile, out _)) _lowestQuantile = minX;
-            if (maxX > _highestQuantile && !TryCertainCDF(_highestQuantile, out _)) _highestQuantile = maxX;
+            _lowestQuantile = LowestQuantile();
+            _highestQuantile = HighestQuantile();
             _empiricalCDFCreated = true;
             _momentsComputed = false;
         }

@@ -1,5 +1,7 @@
 using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Numerics.Data;
+using Numerics.Data.Statistics;
 using Numerics.Distributions;
 
 namespace Distributions.Univariate
@@ -203,6 +205,76 @@ namespace Distributions.Univariate
             Assert.AreEqual(.4, responsibilities[0], 2E-15);
             Assert.AreEqual(.6, responsibilities[1], 2E-15);
             Assert.AreEqual(0, responsibilities[2]);
+        }
+
+        /// <summary>
+        /// The quantiles at exactly zero and one are the ends of the curve: no less extreme than the quantiles just
+        /// inside, and the same before and after the empirical table is built. The components are tables that extrapolate
+        /// beyond their ends.
+        /// </summary>
+        [TestMethod]
+        public void Test_InverseCDF_EndsAreNotInsideTheirNeighbors()
+        {
+            UnivariateDistributionBase table(double shift) => new EmpiricalDistribution(new[] { 10d + shift, 20d + 2 * shift, 30d + 3 * shift }, new[] { 0.1d, 0.5d, 0.9d }) { Extrapolation = ExtrapolationSides.Both };
+            foreach (var create in new Func<UnivariateDistributionBase>[]
+            {
+                () => new Mixture(new[] { 0.5d, 0.5d }, new[] { table(0d), table(2d) }),
+                () => new CompetingRisks(new[] { table(0d), table(2d) }) { MinimumOfRandomVariables = true },
+                () => new CompetingRisks(new[] { table(0d), table(2d) }) { MinimumOfRandomVariables = false },
+                () => new CompetingRisks(new[] { table(0d), table(2d) }) { Dependency = Probability.DependencyType.PerfectlyPositive },
+            })
+            {
+                double lowest = create().InverseCDF(0d), highest = create().InverseCDF(1d);
+                Assert.IsLessThanOrEqualTo(create().InverseCDF(1E-16), lowest);
+                Assert.IsGreaterThanOrEqualTo(create().InverseCDF(1d - 1E-16), highest);
+
+                var built = create();
+                if (built is Mixture mixture) mixture.CreateEmpiricalCDF(); else ((CompetingRisks)built).CreateEmpiricalCDF();
+                Assert.AreEqual(built.InverseCDF(0d), lowest, 0d);
+                Assert.AreEqual(built.InverseCDF(1d), highest, 0d);
+            }
+        }
+
+        /// <summary>
+        /// The quantiles at exactly zero and one stay the support bounds when the CDF is zero and one there.
+        /// </summary>
+        [TestMethod]
+        public void Test_InverseCDF_EndsOfAClosedSupport()
+        {
+            var components = new UnivariateDistributionBase[] { new Uniform(2d, 8d), new Uniform(4d, 12d) };
+            var mixture = new Mixture(new[] { 0.5d, 0.5d }, components);
+            Assert.AreEqual(2d, mixture.InverseCDF(0d), 0d);
+            Assert.AreEqual(12d, mixture.InverseCDF(1d), 0d);
+            var risks = new CompetingRisks(components);
+            Assert.AreEqual(risks.Minimum, risks.InverseCDF(0d), 0d);
+            Assert.AreEqual(risks.Maximum, risks.InverseCDF(1d), 0d);
+            var unbounded = new CompetingRisks(new UnivariateDistributionBase[] { new Normal(10d, 2d), new Normal(12d, 3d) });
+            Assert.AreEqual(double.NegativeInfinity, unbounded.InverseCDF(0d));
+            Assert.AreEqual(double.PositiveInfinity, unbounded.InverseCDF(1d));
+        }
+
+        /// <summary>
+        /// Quantiles do not fall as the probability rises past the highest probability a combination reaches, or as it
+        /// drops past the lowest: a table that ends at 0.95 under the maximum rule, and one that starts at 0.05 under the
+        /// minimum rule, each combined with a Normal distribution.
+        /// </summary>
+        [TestMethod]
+        public void Test_CompetingRisks_InverseCDF_IsMonotonicAtItsReach()
+        {
+            CompetingRisks create(bool minimum) => new(new UnivariateDistributionBase[]
+            {
+                new EmpiricalDistribution(new[] { 40d, 60d, 80d }, new[] { 0.05d, 0.5d, 0.95d }), new Normal(58d, 4d)
+            }) { MinimumOfRandomVariables = minimum };
+            foreach (bool minimum in new[] { false, true })
+            {
+                double previous = double.NegativeInfinity;
+                foreach (double p in new[] { 0.01d, 0.04d, 0.049d, 0.05d, 0.051d, 0.1d, 0.5d, 0.9d, 0.949d, 0.95d, 0.951d, 0.96d, 0.99d })
+                {
+                    double x = create(minimum).InverseCDF(p);
+                    Assert.IsGreaterThanOrEqualTo(previous, x, $"minimum {minimum}, p = {p}");
+                    previous = x;
+                }
+            }
         }
     }
 }
